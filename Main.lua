@@ -1,0 +1,122 @@
+local addon, PL = ...
+local Model, Capture = PL.Model, PL.Capture
+local events = CreateFrame("Frame")
+local character, timer, retries, queued, enteredWorld, captureStatus
+local RETRIES = 5
+
+function PL.MarkReleaseVisible()
+    if PL.view.ready and not InCombatLockdown() and PL.UI.IsMineVisible() then
+        Model.RecordPresentation(character, PL.view.release)
+    end
+end
+
+local function present()
+    if PL.settings.autoOpen and PL.view.ready and Model.ShouldPresent(character, PL.view.release) then
+        PL.UI.ShowMine()
+    else
+        PL.UI.Refresh()
+    end
+end
+
+local run
+local function schedule(delay, startNew)
+    if not enteredWorld or not character then return end
+    if startNew then retries = 0 end
+    if InCombatLockdown() then
+        queued = true
+        return
+    end
+    if timer then timer:Cancel() end
+    timer = C_Timer.NewTimer(delay, run)
+end
+
+run = function()
+    timer = nil
+    if InCombatLockdown() then
+        queued = true
+        return
+    end
+    queued = nil
+    local snapshot, status = Capture.Read()
+    captureStatus = status
+    if status == "loading" or status == "partial" then
+        retries = retries + 1
+        if retries <= RETRIES then
+            -- Missing tooltip text can lag behind the already usable spell and
+            -- talent IDs. Let the official cards render without those tooltips.
+            if snapshot and snapshot.eraReady and snapshot.legacyReady then
+                PL.view.snapshot, PL.view.ready = snapshot, true
+                present()
+            end
+            schedule(0.7)
+            return
+        end
+    end
+    if snapshot and snapshot.eraReady then
+        local saved = Model.Save(character, snapshot)
+        PL.view.className = UnitClass("player")
+        PL.view.snapshot, PL.view.ready = saved, true
+        PL.view.observed = Model.ObserveRelease(character, PL.view.release)
+        present()
+    end
+end
+
+local function init()
+    local name, realm = UnitFullName("player")
+    name = name or UnitName("player")
+    local key = UnitGUID("player") or (name .. "-" .. (realm or GetNormalizedRealmName()))
+    local version, build, buildDate = GetBuildInfo()
+    local className = UnitClass("player")
+    character = Model.Character(PL.db, key)
+    PL.view = {
+        release = Model.CurrentRelease(version, build, buildDate),
+        playerName = name, className = className, ready = false,
+    }
+    PL.UI.Initialize()
+end
+
+events:SetScript("OnEvent", function(_, event, value, success)
+    if event == "ADDON_LOADED" then
+        if value ~= addon then return end
+        events:UnregisterEvent(event)
+        PatchLensForeverDB = Model.OpenDB(PatchLensForeverDB)
+        PL.db, PL.settings = PatchLensForeverDB, PatchLensForeverDB.settings
+        local settings = PL.settings
+        if settings.minimap == nil then settings.minimap = true end
+        settings.locale = settings.locale or "auto"
+        settings.scale = settings.scale or 1
+        SLASH_PATCHLENSFOREVER1 = "/patchlens"
+        SlashCmdList.PATCHLENSFOREVER = function()
+            if character then PL.UI.Toggle() end
+        end
+    elseif event == "PLAYER_LOGIN" then
+        init()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        enteredWorld = true
+        schedule(0.8, true)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if queued then schedule(0.35) end
+        PL.UI.Refresh()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        PL.UI.Refresh()
+    elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+        PL.UI.Resize()
+    elseif event == "SPELL_DATA_LOAD_RESULT" then
+        if success and Capture.Hydrated(value) and captureStatus == "partial" then
+            schedule(0.35)
+        end
+    elseif event == "PLAYER_SPECIALIZATION_CHANGED" and value ~= "player" then
+        return
+    else
+        schedule(0.8, true)
+    end
+end)
+
+for _, event in ipairs({
+    "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+    "PLAYER_REGEN_DISABLED", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+    "SPELLS_CHANGED", "SPELL_DATA_LOAD_RESULT", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CHANGED",
+    "TRAIT_NODE_CHANGED", "TRAIT_CONFIG_CREATED", "PLAYER_LEVEL_UP", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED",
+}) do
+    events:RegisterEvent(event)
+end
