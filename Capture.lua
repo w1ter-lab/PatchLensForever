@@ -198,6 +198,25 @@ local function readTree(snapshot, state, configID, treeID, scope)
     return ready
 end
 
+function Capture.CombatConfig(group)
+    local spec = C_SpecializationInfo
+    if not spec or not C_Traits then return end
+    group = group or (spec.GetActiveSpecGroup and id(spec.GetActiveSpecGroup()))
+    local configID = group and spec.GetCombatConfigIDForSpecGroup and id(spec.GetCombatConfigIDForSpecGroup(group))
+    if not configID and C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+        configID = id(C_ClassTalents.GetActiveConfigID())
+    end
+    return configID, configID and C_Traits.GetConfigInfo(configID)
+end
+
+function Capture.ClassTalentRanks(configID, config)
+    local snapshot, state = { talents = {} }, {}
+    for _, treeID in ipairs(config.treeIDs) do
+        if not readTree(snapshot, state, configID, treeID, "era") then return end
+    end
+    return snapshot.talents
+end
+
 local function readClassTalents(snapshot, state)
     local spec = C_SpecializationInfo
     if not spec or not C_Traits then return false end
@@ -208,11 +227,7 @@ local function readClassTalents(snapshot, state)
         local specID, name = spec.GetSpecializationInfo(index, false, false, nil, nil, group)
         snapshot.spec, snapshot.specName = id(specID), clean(name)
     end
-    local configID = group and spec.GetCombatConfigIDForSpecGroup and id(spec.GetCombatConfigIDForSpecGroup(group))
-    if not configID and C_ClassTalents and C_ClassTalents.GetActiveConfigID then
-        configID = id(C_ClassTalents.GetActiveConfigID())
-    end
-    local config = configID and C_Traits.GetConfigInfo(configID)
+    local configID, config = Capture.CombatConfig(group)
     if not config or not config.treeIDs or #config.treeIDs == 0 then
         -- Forever's normal unlock is level 10. Legacy's Talented node can lower it.
         local levels = Constants and Constants.LevelConstsExposed_Camelot

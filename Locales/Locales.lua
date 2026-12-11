@@ -23,6 +23,28 @@ function PL.Text(key, ...)
     return value
 end
 
+function PL.ShortDate(isoDate, full)
+    if not isoDate then return nil end
+    local year, month, day = isoDate:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not year then return nil end
+    local T = PL.Text
+    month, day = T("month" .. month), tostring(tonumber(day))
+    local short = T("dateOrder") == "md" and T("dateFormat", month, day) or T("dateFormat", day, month)
+    return full and T("dateYear", short, year) or short
+end
+
+function PL.HotfixValues(fix)
+    local before = fix.before ~= "" and fix.before or nil
+    local after = fix.after ~= "" and fix.after or nil
+    if before and after then return before .. " → " .. after end
+    if after then return PL.Text("field", PL.Text("after"), after) end
+    if before then return PL.Text("field", PL.Text("before"), before) end
+end
+
+function PL.HotfixSummary(fix)
+    return (fix.summaryKey and PL.Translate(fix.summaryKey)) or PL.Text("englishText", fix.summary)
+end
+
 -- Lua 5.1's lower() only handles ASCII. The remaining scripts in the UI have no case.
 local capitals = "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝŸŒĀČĒĪŠŪŽАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
 local lower =    "àáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿœāčēīšūžабвгдеёжзийклмнопрстуфхцчшщъыьэюя"

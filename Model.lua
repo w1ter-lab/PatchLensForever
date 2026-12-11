@@ -44,6 +44,7 @@ function Model.Character(db, key)
         db.characters[key] = char
     end
     char.viewedReleases = char.viewedReleases or {}
+    if type(char.favorites) ~= "table" then char.favorites = {} end
     return char
 end
 
@@ -68,13 +69,55 @@ function Model.CurrentRelease(version, build, buildDate)
     }
 end
 
-function Model.ShouldPresent(char, release)
-    return not char.viewedReleases[release.id]
-        and not (release.kind == "client" and char.legacyClient == release.client)
+local function releaseBuild(release)
+    return release.client and tonumber(release.client:match("/(%d+)$"))
 end
 
-function Model.RecordPresentation(char, release)
-    char.viewedReleases[release.id] = true
+function Model.ReleasesForClient(current)
+    for index, release in ipairs(PL.releases) do
+        if release.id == current.id then
+            local releases = {}
+            for i = index, #PL.releases do releases[#releases + 1] = PL.releases[i] end
+            return releases
+        end
+    end
+
+    -- Keep the live build's presentation ID even before it has official notes.
+    -- A catalog entry for an older build can still provide the latest notes.
+    local releases = { current }
+    local build = releaseBuild(current)
+    for _, release in ipairs(PL.releases) do
+        local knownBuild = releaseBuild(release)
+        if (knownBuild and build and knownBuild <= build)
+            or (not knownBuild and release.date and current.date and release.date <= current.date) then
+            releases[#releases + 1] = release
+        end
+    end
+    return releases
+end
+
+function Model.PendingReleases(char, releases)
+    local latest = releases[1]
+    -- A synthetic build has no rows of its own. Show one real release with it
+    -- on first use, if there are notes for this or an earlier client.
+    local latestNotes = latest.build and releases[2] or latest
+    local pending = {}
+    for _, release in ipairs(releases) do
+        if char.viewedReleases[release.id]
+            or (release.kind == "client" and char.legacyClient == release.client) then
+            return pending, latestNotes, #pending > 0
+        end
+        pending[#pending + 1] = release
+    end
+
+    -- With no known viewing boundary, the older catalog is still available
+    -- in All Changes, but it does not count as missed updates.
+    if latestNotes ~= latest then return { latest, latestNotes }, latestNotes, false end
+    return { latest }, latestNotes, false
+end
+
+function Model.RecordPresentation(char, releases)
+    for _, release in ipairs(releases) do char.viewedReleases[release.id] = true end
 end
 
 local function sameSnapshot(a, b)
@@ -338,4 +381,135 @@ end
 
 function Model.Applies(snapshot, fix)
     return Model.Match(snapshot, fix) ~= nil
+end
+
+local favoriteFields = {
+    { field = "spellIDs", prefix = "spell:" },
+    { field = "talentSpellIDs", prefix = "spell:" },
+    { field = "definitionIDs", prefix = "trait:" },
+}
+
+function Model.FavoriteSubjects(fixes)
+    local byFix, byKey = {}, {}
+    for _, fix in ipairs(fixes) do
+        local subject, firstKey
+        for _, field in ipairs(favoriteFields) do
+            for _, id in ipairs(fix[field.field] or {}) do
+                if type(id) == "number" and id > 0 and id < math.huge and id == math.floor(id) then
+                    local key = field.prefix .. id
+                    firstKey = firstKey or key
+                    local previous = byKey[key]
+                    subject = subject or previous or { key = key, aliases = {} }
+                    -- IDs in a hotfix can list multiple ranks of one ability.
+                    -- Keep related cards in sync even when their first IDs differ.
+                    if previous and previous ~= subject then
+                        for alias in pairs(previous.aliases) do
+                            subject.aliases[alias], byKey[alias] = true, subject
+                        end
+                    end
+                    subject.aliases[key], byKey[key] = true, subject
+                end
+            end
+        end
+        byFix[fix] = firstKey
+    end
+    for fix, key in pairs(byFix) do byFix[fix] = byKey[key] end
+    return byFix, byKey
+end
+
+function Model.IsFavorite(favorites, subject)
+    if not subject then return false end
+    for key in pairs(subject.aliases) do
+        if favorites[key] then return true end
+    end
+    return false
+end
+
+function Model.ToggleFavorite(favorites, subject)
+    if Model.IsFavorite(favorites, subject) then
+        for key in pairs(subject.aliases) do favorites[key] = nil end
+    else
+        favorites[subject.key] = true
+    end
+end
+
+local function knownValue(value)
+    return type(value) == "string" and value:find("%S")
+end
+
+local function metricKey(metric)
+    if type(metric) == "table" and knownValue(metric.target) and knownValue(metric.parameter)
+        and knownValue(metric.unit) then
+        return metric.target .. "/" .. metric.parameter
+    end
+end
+
+local function changeChain(group)
+    if #group < 2 then return false end
+    local unit = group[1].fix.metric.unit
+    for index, entry in ipairs(group) do
+        local fix = entry.fix
+        if fix.metric.unit ~= unit or not knownValue(fix.before) or not knownValue(fix.after) then return false end
+        local older = group[index + 1]
+        if older and (fix.before ~= older.fix.after
+            or (fix.release == older.fix.release and fix.date == older.fix.date)) then
+            return false
+        end
+    end
+    return true
+end
+
+function Model.RecapEntries(snapshot, releaseOrder, subjects)
+    local entries, groups, ambiguous = {}, {}, {}
+    for _, fix in ipairs(PL.hotfixes) do
+        if releaseOrder[fix.release] and snapshot.class == fix.class then
+            local match, subject = Model.Match(snapshot, fix), subjects[fix]
+            local key = metricKey(fix.metric)
+            if match then
+                entries[#entries + 1] = { fix = fix, match = match, metricKey = key }
+            end
+            if not key or not match then
+                -- A related note without a precise parameter or a matching ID
+                -- could interrupt a chain of otherwise compatible values.
+                if subject then ambiguous[subject] = true end
+            end
+        end
+    end
+    table.sort(entries, function(a, b)
+        local x, y = a.fix, b.fix
+        local xr, yr = releaseOrder[x.release], releaseOrder[y.release]
+        if xr ~= yr then return xr < yr end
+        if x.date ~= y.date then return x.date > y.date end
+        return x.id < y.id
+    end)
+
+    -- IDs, parameter and unit are supplied by the data. A matching title
+    -- or matching number never establishes that two changes are related.
+    for _, entry in ipairs(entries) do
+        local key = entry.metricKey
+        if key and not ambiguous[subjects[entry.fix]] then
+            local group = groups[key] or {}
+            group[#group + 1] = entry
+            groups[key] = group
+        end
+    end
+
+    local hidden = {}
+    for _, group in pairs(groups) do
+        if changeChain(group) then
+            local latest, oldest = group[1], group[#group]
+            latest.before, latest.after = oldest.fix.before, latest.fix.after
+            latest.history = {}
+            for index = #group, 1, -1 do
+                latest.history[#latest.history + 1] = group[index].fix
+                if index > 1 then hidden[group[index]] = true end
+            end
+        end
+    end
+
+    local result = {}
+    for _, entry in ipairs(entries) do
+        if not hidden[entry] then result[#result + 1] = entry end
+    end
+    return result
 end

@@ -1,0 +1,95 @@
+local script = (arg[0] or ""):gsub("\\", "/")
+local root = script:match("^(.*)tools/validate%-hotfixes%.lua$") or ""
+local data = {}
+
+local function loadData(path)
+    assert(loadfile(root .. path))("PatchLensForever", data)
+end
+
+loadData("Locales/Locales.lua")
+for _, locale in ipairs(data.localeOrder) do loadData("Locales/" .. locale .. ".lua") end
+loadData("Data/Hotfixes.lua")
+
+local errors, releaseIDs, hotfixIDs = {}, {}, {}
+
+local function checkID(label, id, seen)
+    if type(id) ~= "string" or not id:find("%S") then
+        errors[#errors + 1] = label .. ": missing ID"
+    elseif seen[id] then
+        errors[#errors + 1] = label .. ": duplicate ID " .. id
+    else
+        seen[id] = true
+    end
+end
+
+local function checkKey(label, field, key)
+    if type(key) ~= "string" or not key:find("%S") then
+        errors[#errors + 1] = label .. ": missing " .. field
+        return
+    end
+    for _, locale in ipairs(data.localeOrder) do
+        local text = data.locales[locale] and data.locales[locale][key]
+        if type(text) ~= "string" or not text:find("%S") then
+            errors[#errors + 1] = ("%s: missing localization %s in %s"):format(label, key, locale)
+        end
+    end
+end
+
+local function officialSource(url)
+    local host = type(url) == "string" and url:match("^https://([%w%.%-]+)/[^%s]+$")
+    return host and (host == "blizzard.com" or host:match("%.blizzard%.com$"))
+end
+
+local function hasID(ids, id)
+    for _, candidate in ipairs(ids or {}) do
+        if candidate == id then return true end
+    end
+end
+
+local function checkMetric(label, fix)
+    local metric = fix.metric
+    if type(metric) ~= "table" then
+        errors[#errors + 1] = label .. ": invalid metric"
+        return
+    end
+    checkKey(label, "metric.parameter", metric.parameter)
+    if type(metric.unit) ~= "string" or not metric.unit:match("^%a[%w]*$") then
+        errors[#errors + 1] = label .. ": missing or invalid metric.unit"
+    end
+    local prefix, id
+    if type(metric.target) == "string" then prefix, id = metric.target:match("^(%a+):([1-9]%d*)$") end
+    id = tonumber(id)
+    if not ((prefix == "spell" and (hasID(fix.spellIDs, id) or hasID(fix.talentSpellIDs, id)))
+        or (prefix == "trait" and hasID(fix.definitionIDs, id))) then
+        errors[#errors + 1] = label .. ": metric.target must reference an ID in the hotfix"
+    end
+end
+
+for _, key in ipairs({ "sinceLastLogin", "valueReturned", "recapHistory" }) do
+    checkKey("recap", key, key)
+end
+
+for index, release in ipairs(data.releases) do
+    checkID("release #" .. index, release.id, releaseIDs)
+end
+
+for index, fix in ipairs(data.hotfixes) do
+    local label = ("hotfix #%d (%s)"):format(index, tostring(fix.id))
+    checkID(label, fix.id, hotfixIDs)
+    if not releaseIDs[fix.release] then
+        errors[#errors + 1] = label .. ": unknown release " .. tostring(fix.release)
+    end
+    checkKey(label, "summaryKey", fix.summaryKey)
+    if fix.titleKey ~= nil then checkKey(label, "titleKey", fix.titleKey) end
+    if fix.metric ~= nil then checkMetric(label, fix) end
+    if not officialSource(fix.source) then
+        errors[#errors + 1] = label .. ": missing official Blizzard HTTPS source"
+    end
+end
+
+if #errors > 0 then
+    io.stderr:write(table.concat(errors, "\n"), "\n")
+    os.exit(1)
+end
+
+print(("OK: %d releases, %d hotfixes, %d locales"):format(#data.releases, #data.hotfixes, #data.localeOrder))

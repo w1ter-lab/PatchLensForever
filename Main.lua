@@ -5,13 +5,18 @@ local character, timer, retries, queued, enteredWorld, captureStatus
 local RETRIES = 5
 
 function PL.MarkReleaseVisible()
-    if PL.view.ready and not InCombatLockdown() and PL.UI.IsMineVisible() then
-        Model.RecordPresentation(character, PL.view.release)
+    local view = PL.view
+    if not view.presented and #view.pendingReleases > 0 and view.ready
+        and not InCombatLockdown() and PL.UI.IsMineVisible() then
+        Model.RecordPresentation(character, view.pendingReleases)
+        view.presented = true
     end
 end
 
 local function present()
-    if PL.settings.autoOpen and PL.view.ready and Model.ShouldPresent(character, PL.view.release) then
+    local view = PL.view
+    PL.Spellbook.Refresh()
+    if PL.settings.autoOpen and view.ready and not view.presented and #view.pendingReleases > 0 then
         PL.UI.ShowMine()
     else
         PL.UI.Refresh()
@@ -39,6 +44,10 @@ run = function()
     queued = nil
     local snapshot, status = Capture.Read()
     captureStatus = status
+    if status == "staged" then
+        PL.UI.Refresh()
+        return
+    end
     if status == "loading" or status == "partial" then
         retries = retries + 1
         if retries <= RETRIES then
@@ -68,11 +77,22 @@ local function init()
     local version, build, buildDate = GetBuildInfo()
     local className = UnitClass("player")
     character = Model.Character(PL.db, key)
+    local favoriteSubjects, favoriteAliases = Model.FavoriteSubjects(PL.hotfixes)
+    local release = Model.CurrentRelease(version, build, buildDate)
+    local pending, latestNotes, recap = Model.PendingReleases(character, Model.ReleasesForClient(release))
+    local releaseOrder = {}
+    for index, item in ipairs(#pending > 0 and pending or { latestNotes }) do
+        releaseOrder[item.id] = index
+    end
     PL.view = {
-        release = Model.CurrentRelease(version, build, buildDate),
+        release = release, pendingReleases = pending, releaseOrder = releaseOrder, recap = recap,
         playerName = name, className = className, ready = false,
+        favorites = character.favorites,
+        character = character,
+        favoriteSubjects = favoriteSubjects, favoriteAliases = favoriteAliases,
     }
     PL.UI.Initialize()
+    PL.Spellbook.Initialize()
 end
 
 events:SetScript("OnEvent", function(_, event, value, success)
@@ -96,8 +116,10 @@ events:SetScript("OnEvent", function(_, event, value, success)
         schedule(0.8, true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if queued then schedule(0.35) end
+        PL.Spellbook.Refresh()
         PL.UI.Refresh()
     elseif event == "PLAYER_REGEN_DISABLED" then
+        PL.Spellbook.Refresh()
         PL.UI.Refresh()
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
         PL.UI.Resize()

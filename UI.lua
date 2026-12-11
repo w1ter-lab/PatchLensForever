@@ -1,5 +1,5 @@
 local _, PL = ...
-local T, Model = PL.Text, PL.Model
+local T, Model, Book, Plan, shortDate = PL.Text, PL.Model, PL.Spellbook, PL.BuildPlan, PL.ShortDate
 local UI = {}
 PL.UI = UI
 
@@ -17,14 +17,15 @@ local color = {
     text = { .94, .94, .92, 1 }, muted = { .75, .78, .81, 1 },
     buff = { .56, .87, .60, 1 }, nerf = { .99, .61, .57, 1 },
 }
-local tabs, filters = { "mine", "hotfixes", "settings" }, { "all", "buff", "nerf", "changed" }
+local tabs, filters = { "mine", "hotfixes", "favorites", "settings" }, { "all", "buff", "nerf", "changed" }
 local scales = { .75, .9, 1, 1.15, 1.3 }
 local frame, mini, scroll, content, scrollbar, search, filter, heading, metadata
 local tabButtons, rowPool = {}, {}
 local currentTab, currentFilter, currentQuery = "mine", "all", ""
-local filterOpen, languagesOpen, adjusting, expanded
+local filterOpen, languagesOpen, adjusting, expanded, failedJump
 local rowsUsed, cursor, scrollWidth, maxHeight = 0, 0, 478, 590
-local render
+local render, selectTab
+local buildRelease, buildEditorOpen, buildText, buildStatus, buildErrorID, buildGoal, goalsOpen
 
 local replacements = {
     ["·"] = " / ", ["•"] = " / ", ["→"] = " / ", ["▸"] = "", ["▾"] = "",
@@ -114,6 +115,48 @@ local function buttonText(widget, text, active)
     widget.background:SetColorTexture(unpack(active and color.selected or color.card))
 end
 
+local starPoints = {
+    { 0, 7 }, { 2, 2.4 }, { 7, 2.2 }, { 3.2, -1.2 }, { 4.4, -6.3 },
+    { 0, -3.5 }, { -4.4, -6.3 }, { -3.2, -1.2 }, { -7, 2.2 }, { -2, 2.4 },
+}
+
+local function favoriteControl(row, subject)
+    if not subject then return end
+    local star = row.star
+    if not star then
+        star = CreateFrame("Button", nil, row)
+        row.star = star
+        star:SetSize(22, 22)
+        star:SetPoint("TOPRIGHT", -11, -8)
+        star:EnableMouse(true)
+        star.face, star.border = controlFace(star, 21)
+        star.mark = {}
+        for index, point in ipairs(starPoints) do
+            local nextPoint = starPoints[index % #starPoints + 1]
+            star.mark[index] = stroke(star, point[1], point[2], nextPoint[1], nextPoint[2])
+        end
+        star.center = solid(star, "ARTWORK", color.gold)
+        star.center:SetSize(4, 4)
+        star.center:SetPoint("CENTER")
+        star:SetScript("OnClick", function(self)
+            if not InCombatLockdown() then
+                Model.ToggleFavorite(PL.view.favorites, self.subject)
+                render()
+            end
+        end)
+    end
+    local active = Model.IsFavorite(PL.view.favorites, subject)
+    star.subject = subject
+    star.face:SetColorTexture(unpack(active and color.selected or color.slate))
+    star.border:SetColorTexture(unpack(active and color.checkedBorder or color.bronze))
+    for _, segment in ipairs(star.mark) do
+        segment:SetThickness(active and 2 or 1.25)
+        segment:SetColorTexture(unpack(active and color.gold or color.muted))
+    end
+    star.center:SetShown(active)
+    star:Show()
+end
+
 local function setIcon(texture, icon, kind)
     local fallback = categoryIcon[kind] or ICON
     if not icon or icon == 0 or texture:SetTexture(icon) == false then
@@ -121,12 +164,17 @@ local function setIcon(texture, icon, kind)
     end
 end
 
-local function sourceText(row, url, y)
-    local box = row.source
-    if not url then
-        if box then box:ClearFocus(); box:Hide() end
-        return
+local function hideSources(row, used)
+    for index = (used or 0) + 1, #(row.sources or {}) do
+        local box = row.sources[index]
+        box:ClearFocus()
+        box:Hide()
     end
+end
+
+local function sourceText(row, index, url, y)
+    row.sources = row.sources or {}
+    local box = row.sources[index]
     if not box then
         box = CreateFrame("EditBox", nil, row)
         box:SetAutoFocus(false)
@@ -141,7 +189,7 @@ local function sourceText(row, url, y)
         box:SetScript("OnTextChanged", function(self, user)
             if user then self:SetText(self.url); self:HighlightText() end
         end)
-        row.source = box
+        row.sources[index] = box
     end
     if box.url ~= url then
         box:ClearFocus()
@@ -155,7 +203,7 @@ local function sourceText(row, url, y)
     box:Show()
 end
 
-local function nextRow()
+local function nextRow(keepBuildEditor)
     rowsUsed = rowsUsed + 1
     local row = rowPool[rowsUsed]
     if not row then
@@ -185,6 +233,15 @@ local function nextRow()
     row.action = nil
     for _, field in ipairs({ "title", "body", "footer", "badge", "value", "details", "icon" }) do row[field]:Hide() end
     if row.check then row.check:Hide() end
+    if row.jump then row.jump:Hide() end
+    if row.star then row.star:Hide() end
+    if row.buildAction then row.buildAction:Hide() end
+    if row.buildEditor then
+        if not keepBuildEditor then
+            row.buildEditor.box:ClearFocus()
+            row.buildEditor:Hide()
+        end
+    end
     for _, preset in ipairs(row.presets or {}) do preset:Hide() end
     row:Show()
     return row
@@ -200,7 +257,7 @@ end
 
 local function line(text, handler, active, isHeader, checkbox)
     local row = nextRow()
-    sourceText(row)
+    hideSources(row)
     local x = 12
     if checkbox then
         x = 39
@@ -250,10 +307,12 @@ local function card(data)
     row.body:Show()
     row.badge:Show()
     row.badge:SetTextColor(unpack(tone))
-    local badgeHeight = placeText(row.badge, scrollWidth - right - 12, top, right, T(data.kind))
+    favoriteControl(row, data.favorite)
+    local badgeWidth = right - (data.favorite and 28 or 0)
+    local badgeHeight = placeText(row.badge, scrollWidth - right - 12, top, badgeWidth, T(data.kind))
     local bodyTop = top + placeText(row.title, left, top, main, data.title) + 4
     local bodyEnd = bodyTop + placeText(row.body, left, bodyTop, main, data.summary)
-    local rightEnd = top + badgeHeight
+    local rightEnd = math.max(top + badgeHeight, data.favorite and 30 or 0)
     if data.value then
         row.value:Show()
         row.value:SetTextColor(unpack(data.kind == "changed" and color.text or tone))
@@ -265,14 +324,48 @@ local function card(data)
     local height = footerTop + placeText(row.footer, left, footerTop, scrollWidth - left - 12, data.footer) + 12
     if expanded == data.key then
         row.details:Show()
-        height = height + placeText(row.details, 12, height, scrollWidth - 24, data.details()) + 10
-        sourceText(row, data.url, height)
-        if data.url then height = height + 30 end
+        local details = data.details()
+        if failedJump == data.key then details = details .. "\n" .. T("jumpUnavailable") end
+        height = height + placeText(row.details, 12, height, scrollWidth - 24, details) + 10
+        if data.target then
+            row.jump = row.jump or button(row, function(self)
+                if Book.OpenTarget(self.target, self.release) then
+                    frame:Hide()
+                else
+                    failedJump = expanded
+                    if frame:IsShown() then render() else frame:Show() end
+                end
+            end)
+            row.jump.target, row.jump.release = data.target, data.release
+            row.jump:ClearAllPoints()
+            row.jump:SetPoint("TOPLEFT", 12, -height)
+            row.jump:SetSize(math.min(220, scrollWidth - 24), 28)
+            buttonText(row.jump, T(data.target.kind == "spell" and "openSpell" or "openTalent"))
+            row.jump:Show()
+            height = height + 34
+        end
+        if data.checkBuild then
+            row.buildAction = row.buildAction or button(row, function(self) selectTab("build", self.release) end)
+            row.buildAction.release = data.release
+            row.buildAction:ClearAllPoints()
+            row.buildAction:SetPoint("TOPLEFT", 12, -height)
+            row.buildAction:SetSize(scrollWidth - 24, 28)
+            buttonText(row.buildAction, T("buildCheck"))
+            row.buildAction:Show()
+            height = height + 34
+        end
+        local sources = data.sources or (data.url and { data.url }) or {}
+        for index, url in ipairs(sources) do
+            sourceText(row, index, url, height)
+            height = height + 30
+        end
+        hideSources(row, #sources)
     else
-        sourceText(row)
+        hideSources(row)
     end
     endRow(row, height, nil, function()
         expanded = expanded ~= data.key and data.key or nil
+        failedJump = nil
         render()
     end)
 end
@@ -296,29 +389,60 @@ local function hotfixText(fix, match)
     end
     local icon = C_Spell and ((matchedID and C_Spell.GetSpellTexture(matchedID))
         or (id and C_Spell.GetSpellTexture(id))) or (match and match.icon)
-    local summary = fix.summaryKey and PL.Translate(fix.summaryKey)
-    return name, icon, summary or T("englishText", fix.summary)
+    return name, icon, PL.HotfixSummary(fix)
 end
 
-local function shortDate(isoDate, full)
-    if not isoDate then return nil end
-    local year, month, day = isoDate:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
-    if not year then return nil end
-    month, day = T("month" .. month), tostring(tonumber(day))
-    local short = T("dateOrder") == "md" and T("dateFormat", month, day) or T("dateFormat", day, month)
-    return full and T("dateYear", short, year) or short
-end
-
-local function officialCard(fix, showClass, name, icon, summary)
+local function officialCard(fix, match, showClass, name, icon, summary, favorite)
     local footer = shortDate(fix.date) .. " / Blizzard"
     if showClass then footer = footer .. " / " .. className(fix) end
     card({
         key = fix.id, title = name, icon = icon, kind = fix.kind, summary = summary,
         footer = footer, value = fix.after, url = fix.source,
+        target = Book.CardTarget(fix, match), release = fix.release, favorite = favorite,
+        checkBuild = match and currentTab ~= "build",
         details = function()
             local lines = {}
             if fix.before then lines[#lines + 1] = T("field", T("before"), fix.before) end
             if fix.before and fix.after then lines[#lines + 1] = T("field", T("after"), fix.after) end
+            lines[#lines + 1] = T("source")
+            return table.concat(lines, "\n")
+        end,
+    })
+end
+
+local function dateRange(first, last, full)
+    local start, finish = shortDate(first, full), shortDate(last, full)
+    if start and finish and first ~= last then return start .. " - " .. finish end
+    return finish or start
+end
+
+local function recapCard(entry, name, icon)
+    local fix, history = entry.fix, entry.history
+    local summary, value = T(fix.metric.parameter)
+    if entry.before == entry.after then
+        summary = summary .. "\n" .. T("valueReturned", entry.after)
+    else
+        value = entry.before .. " -> " .. entry.after
+    end
+
+    local sources, linked = {}, {}
+    for _, step in ipairs(history) do
+        if not linked[step.source] then
+            sources[#sources + 1] = step.source
+            linked[step.source] = true
+        end
+    end
+    card({
+        key = "recap:" .. fix.id, title = name, icon = icon, kind = "changed", summary = summary,
+        footer = dateRange(history[1].date, fix.date) .. " / Blizzard", value = value, sources = sources,
+        target = Book.CardTarget(fix, entry.match), release = fix.release,
+        checkBuild = currentTab ~= "build",
+        details = function()
+            local lines = { T("recapHistory") }
+            for _, step in ipairs(history) do
+                lines[#lines + 1] = shortDate(step.date, true) .. " / " .. step.before .. " -> " .. step.after
+                lines[#lines + 1] = PL.HotfixSummary(step)
+            end
             lines[#lines + 1] = T("source")
             return table.concat(lines, "\n")
         end,
@@ -384,31 +508,216 @@ local function observations(view)
     for _, data in ipairs(cards) do card(data) end
 end
 
-local function selectTab(tab)
-    currentTab, filterOpen, languagesOpen, expanded = tab, false, false, nil
+selectTab = function(tab, release)
+    currentTab, filterOpen, languagesOpen, expanded, failedJump = tab, false, false, nil, nil
+    if currentTab == "build" then
+        -- A card outside the current journal can open its own historical release.
+        local order = PL.view.releaseOrder
+        buildRelease = release and not order[release] and release or nil
+        local plan = PL.view.character.buildPlan
+        buildGoal = plan and plan.goal or Plan.goals[1]
+        buildText, buildStatus, buildErrorID, buildEditorOpen, goalsOpen = nil, nil, nil, false, false
+    end
     if search then search:ClearFocus() end
     render(true)
 end
 
 local function displayMine(view)
     if not view.ready then line(T("loading")); return end
-    local found = false
-    for _, fix in ipairs(PL.hotfixes) do
-        local match = fix.release == view.release.id and Model.Match(view.snapshot, fix)
-        if match then
-            local name, icon, summary = hotfixText(fix, match)
-            officialCard(fix, false, name, icon, summary)
-            found = true
+    if view.recap then line(T("sinceLastLogin"), nil, false, true) end
+    local entries = Model.RecapEntries(view.snapshot, view.releaseOrder, view.favoriteSubjects)
+    for _, entry in ipairs(entries) do
+        local name, icon, summary = hotfixText(entry.fix, entry.match)
+        if entry.history then
+            recapCard(entry, name, icon)
+        else
+            officialCard(entry.fix, entry.match, false, name, icon, summary)
         end
     end
-    if not found then
+    if #entries == 0 then
         line(T("noRelevant"))
         line(T("hotfixes"), function() selectTab("hotfixes") end, true)
     end
+    line(T("buildCheck"), function() selectTab("build") end)
     if view.observed and #view.observed > 0 then
         line(T("observed"), nil, false, true)
         observations(view)
     end
+end
+
+local goalLabels = { leveling = "buildLeveling", dungeons = "buildDungeons", raids = "buildRaids", pvp = "buildPVP" }
+
+local function displayBuildEditor(plan)
+    if not buildEditorOpen then return end
+    local row = nextRow(true)
+    hideSources(row)
+    if not row.buildEditor then
+        local editor = CreateFrame("ScrollFrame", nil, row)
+        panel(editor, color.header, color.bronze)
+        local box = CreateFrame("EditBox", nil, editor)
+        box:SetMultiLine(true)
+        box:SetAutoFocus(false)
+        box:SetFontObject(GameFontHighlightSmall)
+        box:SetTextInsets(7, 7, 5, 5)
+        box:SetMaxLetters(Plan.maxText)
+        box:SetHeight(100)
+        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnTextChanged", function(self, user)
+            if user then buildText = self:GetText() end
+        end)
+        box:SetScript("OnCursorChanged", function(_, _, y, _, h)
+            local offset, position = editor:GetVerticalScroll(), -y
+            if position < offset then editor:SetVerticalScroll(position)
+            elseif position + h > offset + editor:GetHeight() then
+                editor:SetVerticalScroll(position + h - editor:GetHeight())
+            end
+        end)
+        editor:SetScrollChild(box)
+        editor:EnableMouseWheel(true)
+        editor:SetScript("OnMouseWheel", function(self, delta)
+            local offset = self:GetVerticalScroll() - delta * 24
+            self:SetVerticalScroll(math.max(0, math.min(offset, self:GetVerticalScrollRange())))
+        end)
+        editor.box, row.buildEditor = box, editor
+    end
+    if buildText == nil then
+        buildText = plan and Plan.Encode(plan) or "PLF1\nclass=" .. select(2, UnitClass("player"))
+            .. "\ngoal=" .. buildGoal .. "\nranks="
+    end
+    local editor = row.buildEditor
+    editor:SetPoint("TOPLEFT", 6, -5)
+    editor:SetSize(scrollWidth - 12, 100)
+    editor.box:SetWidth(scrollWidth - 12)
+    if editor.box:GetText() ~= buildText then
+        editor.box:SetText(buildText)
+        editor.box:SetCursorPosition(0)
+        editor:SetVerticalScroll(0)
+    end
+    editor:Show()
+    endRow(row, 110)
+end
+
+local function storeBuildPlan(view, imported)
+    local context = Plan.Read(view)
+    local plan, err, id
+    if not context then
+        err = "buildTreeUnavailable"
+    elseif imported then
+        plan, err = Plan.Parse(buildText)
+        if plan then
+            local valid
+            valid, err, id = Plan.Validate(plan, context)
+            if not valid then plan = nil end
+        end
+    else
+        plan = Plan.SaveCurrent(context, view.release, buildGoal)
+    end
+    if plan then
+        view.character.buildPlan = plan
+        buildGoal, buildText = plan.goal, Plan.Encode(plan)
+    end
+    buildStatus, buildErrorID = plan and "buildSaved" or err, id
+    render()
+end
+
+local function displayBuild(view)
+    line(T("buildBack"), function() selectTab("mine") end)
+    line(T("buildAffected"), nil, false, true)
+    if view.ready then
+        local order = buildRelease and { [buildRelease] = 1 } or view.releaseOrder
+        local affected = Model.RecapEntries(view.snapshot, order, view.favoriteSubjects)
+        if #affected == 0 then line(T("buildUnaffected")) end
+        for _, entry in ipairs(affected) do
+            local name, icon, summary = hotfixText(entry.fix, entry.match)
+            if entry.history then recapCard(entry, name, icon)
+            else officialCard(entry.fix, entry.match, false, name, icon, summary) end
+        end
+    else
+        line(T("loading"))
+    end
+
+    local plan, context = view.character.buildPlan, Plan.Read(view)
+    local valid, status, id, changes, refund
+    line(T("buildDifferent"), nil, false, true)
+    if not plan then
+        line(T("buildNoPlan"))
+    elseif not context then
+        line(T("buildTreeUnavailable"))
+    else
+        valid, status, id = Plan.Validate(plan, context)
+        changes, refund = Plan.Differences(plan, context)
+        if #changes == 0 then line(T("buildMatches")) end
+        for _, change in ipairs(changes) do
+            line(Plan.Name(context, change.id) .. " / " .. change.current .. " -> " .. change.target)
+        end
+    end
+
+    line(T("buildActions"), nil, false, true)
+    if not plan then
+        line(T("buildCreate"))
+    elseif not context then
+        line(T("buildTreeUnavailable"))
+    else
+        if not valid then
+            line(T(status, id))
+        elseif #changes == 0 then
+            line(T("buildNoAction"))
+        else
+            if refund then line(T("buildRefund")) end
+            if Plan.Compatibility(plan, view.release) ~= "buildCompatible" then
+                line(T("buildReview"))
+            elseif not refund then
+                local nextID, reason = Plan.Next(plan, context, view.release)
+                if nextID then
+                    line(T("buildNext", Plan.Name(context, nextID), (context.current[nextID] or 0) + 1))
+                else
+                    line(T(reason))
+                end
+            end
+        end
+    end
+
+    line(T("buildPlan"), nil, false, true)
+    if plan then
+        local compatibility = Plan.Compatibility(plan, view.release)
+        if compatibility == "buildCompatible" and not valid then compatibility = "buildUnverified" end
+        line(T(compatibility, plan.client))
+        local provenance = {}
+        if plan.date then provenance[#provenance + 1] = shortDate(plan.date, true) or plan.date end
+        if plan.source then
+            local source = plan.source == "character" and T("buildLocalSource") or plan.source
+            provenance[#provenance + 1] = T("field", T("buildSource"), source)
+        end
+        if #provenance > 0 then line(table.concat(provenance, " / ")) end
+    end
+    line(T("field", T("buildGoal"), T(goalLabels[buildGoal])), function()
+        goalsOpen = not goalsOpen
+        render()
+    end)
+    if goalsOpen then
+        for _, goal in ipairs(Plan.goals) do
+            local option = goal
+            line(T(goalLabels[option]), function()
+                buildGoal, goalsOpen = option, false
+                if plan then
+                    local refreshText = buildText == nil or buildText == Plan.Encode(plan)
+                    plan.goal = option
+                    if refreshText then buildText = Plan.Encode(plan) end
+                end
+                render()
+            end, option == buildGoal)
+        end
+    end
+    if context then
+        line(T(plan and "buildReplaceCurrent" or "buildSaveCurrent"), function() storeBuildPlan(view, false) end)
+    end
+    line(T("buildEdit"), function()
+        buildEditorOpen = not buildEditorOpen
+        render()
+    end, buildEditorOpen)
+    displayBuildEditor(plan)
+    if buildEditorOpen and context then line(T("buildImport"), function() storeBuildPlan(view, true) end) end
+    if buildStatus then line(T(buildStatus, buildErrorID)) end
 end
 
 local function matches(fix, name, summary)
@@ -433,18 +742,82 @@ local function displayAll(view)
         if matches(fix, name, summary) then
             selected[fix.release] = selected[fix.release] or {}
             local group = selected[fix.release]
-            group[#group + 1] = { fix = fix, name = name, icon = icon, summary = summary }
+            group[#group + 1] = { fix = fix, match = match, name = name, icon = icon, summary = summary }
             total = total + 1
         end
     end
     for _, release in ipairs(PL.releases) do
         local group = selected[release.id]
         if group then
-            line(shortDate(release.date, true), nil, false, true)
-            for _, row in ipairs(group) do officialCard(row.fix, true, row.name, row.icon, row.summary) end
+            local releaseID = release.id
+            local active = releaseID == Book.ReleaseID()
+            line(T(active and "markedRelease" or "markRelease", shortDate(release.date, true)), function()
+                Book.SelectRelease(releaseID)
+                render()
+            end, active, true)
+            for _, row in ipairs(group) do
+                officialCard(row.fix, row.match, true, row.name, row.icon, row.summary, view.favoriteSubjects[row.fix])
+            end
         end
     end
     if total == 0 then line(T("noResults")) end
+end
+
+local function favoriteReference(title, hint, subject)
+    local row = nextRow()
+    hideSources(row)
+    favoriteControl(row, subject)
+    row.title:Show()
+    row.footer:Show()
+    local y = 9 + placeText(row.title, 12, 9, scrollWidth - 50, title) + 3
+    local height = y + placeText(row.footer, 12, y, scrollWidth - 50, hint) + 8
+    endRow(row, math.max(40, height))
+end
+
+local function displayFavorites(view)
+    local found, shown, seen = false, {}, {}
+    local inMine = {}
+    for _, fix in ipairs(PL.hotfixes) do
+        local subject = view.favoriteSubjects[fix]
+        if Model.IsFavorite(view.favorites, subject) then
+            found = true
+            local match = Model.Match(view.snapshot, fix)
+            if view.ready and match and view.releaseOrder[fix.release] then
+                if not seen[subject] then
+                    inMine[#inMine + 1] = { fix = fix, match = match, subject = subject }
+                    seen[subject] = true
+                end
+            else
+                local name, icon, summary = hotfixText(fix, match)
+                officialCard(fix, match, true, name, icon, summary, subject)
+                shown[subject] = true
+            end
+        end
+    end
+    for _, item in ipairs(inMine) do
+        if not shown[item.subject] then
+            local name = hotfixText(item.fix, item.match)
+            favoriteReference(name, T("favoriteInMine"), item.subject)
+        end
+    end
+    local missing = {}
+    for key, active in pairs(view.favorites) do
+        if active and type(key) == "string" and not view.favoriteAliases[key] then
+            missing[#missing + 1] = key
+        end
+    end
+    table.sort(missing)
+    for _, key in ipairs(missing) do
+        found = true
+        local id = key:match(":(%d+)$") or key
+        local spellID = key:match("^spell:(%d+)$")
+        local name = spellName(spellID and tonumber(spellID)) or T("favoriteID", id)
+        favoriteReference(name, T("favoriteNoData"), { key = key, aliases = { [key] = true } })
+    end
+    if not found then
+        line(T("favoritesEmpty"))
+        line(T("hotfixes"), function() selectTab("hotfixes") end, true)
+    end
 end
 
 local function displaySettings()
@@ -459,7 +832,7 @@ local function displaySettings()
     end, false, false, "minimap")
     line(T("scale"), nil, false, true)
     local row = nextRow()
-    sourceText(row)
+    hideSources(row)
     row.presets = row.presets or {}
     local width = (scrollWidth - 14 - 5 * (#scales - 1)) / #scales
     for index, scale in ipairs(scales) do
@@ -510,8 +883,19 @@ render = function(resetScroll)
     local offset = resetScroll and 0 or scroll:GetVerticalScroll()
     rowsUsed, cursor = 0, 0
     local view = PL.view
-    heading:SetText(T("heading"))
+    heading:SetText(T(currentTab == "build" and "buildCheck" or "heading"))
     local release = shortDate(view.release.date, true) or view.release.build
+    if currentTab == "mine" and view.recap then
+        local pending = view.pendingReleases
+        release = dateRange(pending[#pending].date, pending[1].date, true) or release
+    elseif currentTab == "build" and buildRelease then
+        for _, item in ipairs(PL.releases) do
+            if item.id == buildRelease then
+                release = shortDate(item.date, true) or release
+                break
+            end
+        end
+    end
     local meta = { view.playerName }
     if view.className then meta[#meta + 1] = view.className end
     if release then meta[#meta + 1] = release end
@@ -528,11 +912,14 @@ render = function(resetScroll)
 
     if currentTab == "mine" then displayMine(view)
     elseif all then displayAll(view)
+    elseif currentTab == "favorites" then displayFavorites(view)
+    elseif currentTab == "build" then displayBuild(view)
     else displaySettings() end
 
     for index = rowsUsed + 1, #rowPool do
         local row = rowPool[index]
-        sourceText(row)
+        hideSources(row)
+        if row.buildEditor then row.buildEditor.box:ClearFocus(); row.buildEditor:Hide() end
         row:Hide()
     end
     local contentHeight = math.max(1, cursor - 6)
@@ -561,7 +948,7 @@ function UI.Resize()
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", (PL.settings.x or 0) / scale, (PL.settings.y or 0) / scale)
     scrollWidth = width - 39
-    local tabWidth = (width - 38) / #tabs
+    local tabWidth = (width - 26 - (#tabs - 1) * 6) / #tabs
     for index, tab in ipairs(tabButtons) do
         tab:SetSize(tabWidth, 30)
         tab:ClearAllPoints()
@@ -723,7 +1110,10 @@ local function createWindow()
     frame:SetScript("OnShow", function() render(true) end)
     frame:SetScript("OnHide", function()
         search:ClearFocus()
-        for _, row in ipairs(rowPool) do if row.source then row.source:ClearFocus() end end
+        for _, row in ipairs(rowPool) do
+            for _, box in ipairs(row.sources or {}) do box:ClearFocus() end
+            if row.buildEditor then row.buildEditor.box:ClearFocus() end
+        end
     end)
     UI.Resize()
 end
