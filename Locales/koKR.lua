@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.koKR = {
+    history = "기록",
+    patchHistory = "패치 기록",
+    unreadCount = "읽지 않음 / %d",
+    noUnread = "모든 변경 사항을 읽었습니다.",
+    markAllRead = "모두 읽음으로 표시",
+    currentBuild = "현재 빌드 기준",
+    impactTalent = "높은 우선순위 / 선택한 특성",
+    impactBar = "행동 단축바에 등록됨",
+    impactLearned = "배운 능력",
+    barMarks = "읽지 않은 변경 사항을 행동 단축바에 표시",
     buildCheck = "내 빌드 확인",
     buildBack = "나에게 해당하는 변경 사항으로 돌아가기",
     buildAffected = "업데이트 영향",

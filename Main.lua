@@ -9,12 +9,14 @@ function PL.MarkReleaseVisible()
     if not view.presented and #view.pendingReleases > 0 and view.ready
         and not InCombatLockdown() and PL.UI.IsMineVisible() then
         Model.RecordPresentation(character, view.pendingReleases)
+        PL.Journal.Record(view)
         view.presented = true
     end
 end
 
 local function present()
     local view = PL.view
+    PL.Journal.Update(view)
     PL.Spellbook.Refresh()
     if PL.settings.autoOpen and view.ready and not view.presented and #view.pendingReleases > 0 then
         PL.UI.ShowMine()
@@ -77,6 +79,17 @@ local function init()
     local version, build, buildDate = GetBuildInfo()
     local className = UnitClass("player")
     character = Model.Character(PL.db, key)
+    character.buildPlans = character.buildPlans or {}
+    local old = character.buildPlan
+    if old and PL.BuildPlan.ValidGoal(old.goal) then
+        character.buildPlans[old.goal] = old
+        character.planGoal = old.goal
+        character.buildPlan = nil
+    end
+    character.planGoal = character.planGoal or PL.BuildPlan.goals[1]
+    character.releaseMatches = character.releaseMatches or {}
+    character.unread = character.unread or {}
+    character.readFixes = character.readFixes or {}
     local favoriteSubjects, favoriteAliases = Model.FavoriteSubjects(PL.hotfixes)
     local release = Model.CurrentRelease(version, build, buildDate)
     local pending, latestNotes, recap = Model.PendingReleases(character, Model.ReleasesForClient(release))
@@ -103,6 +116,7 @@ events:SetScript("OnEvent", function(_, event, value, success)
         PL.db, PL.settings = PatchLensForeverDB, PatchLensForeverDB.settings
         local settings = PL.settings
         if settings.minimap == nil then settings.minimap = true end
+        if settings.barMarks == nil then settings.barMarks = true end
         settings.locale = settings.locale or "auto"
         settings.scale = settings.scale or 1
         SLASH_PATCHLENSFOREVER1 = "/patchlens"
@@ -114,11 +128,16 @@ events:SetScript("OnEvent", function(_, event, value, success)
     elseif event == "PLAYER_ENTERING_WORLD" then
         enteredWorld = true
         schedule(0.8, true)
+    elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED"
+        or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_SHAPESHIFT_FORM" then
+        PL.Journal.ScheduleBars()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        PL.Journal.ScheduleBars()
         if queued then schedule(0.35) end
         PL.Spellbook.Refresh()
         PL.UI.Refresh()
     elseif event == "PLAYER_REGEN_DISABLED" then
+        PL.Journal.HideMarks()
         PL.Spellbook.Refresh()
         PL.UI.Refresh()
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
@@ -139,6 +158,7 @@ for _, event in ipairs({
     "PLAYER_REGEN_DISABLED", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
     "SPELLS_CHANGED", "SPELL_DATA_LOAD_RESULT", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CHANGED",
     "TRAIT_NODE_CHANGED", "TRAIT_CONFIG_CREATED", "PLAYER_LEVEL_UP", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED",
+    "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM",
 }) do
     events:RegisterEvent(event)
 end

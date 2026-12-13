@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.ruRU = {
+    history = "История",
+    patchHistory = "История патчей",
+    unreadCount = "Непрочитано / %d",
+    noUnread = "Все изменения прочитаны.",
+    markAllRead = "Отметить всё как прочитанное",
+    currentBuild = "По текущему билду",
+    impactTalent = "Высокий приоритет / выбранный талант",
+    impactBar = "На панели действий",
+    impactLearned = "Изученное умение",
+    barMarks = "Отмечать непрочитанные правки на панелях действий",
     buildCheck = "Проверить мой билд",
     buildBack = "Назад в «Для меня»",
     buildAffected = "Затронуто патчем",

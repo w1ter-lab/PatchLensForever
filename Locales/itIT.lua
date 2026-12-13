@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.itIT = {
+    history = "Cronologia",
+    patchHistory = "Cronologia delle patch",
+    unreadCount = "Da leggere / %d",
+    noUnread = "Hai letto tutte le modifiche.",
+    markAllRead = "Segna tutto come letto",
+    currentBuild = "Build attuale",
+    impactTalent = "Priorità alta / talento scelto",
+    impactBar = "Nella barra delle azioni",
+    impactLearned = "Abilità appresa",
+    barMarks = "Segna le modifiche da leggere sulle barre delle azioni",
     buildCheck = "Controlla la mia build",
     buildBack = "Torna a Per me",
     buildAffected = "Interessato dall’aggiornamento",

@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.deDE = {
+    history = "Verlauf",
+    patchHistory = "Patchverlauf",
+    unreadCount = "Ungelesen / %d",
+    noUnread = "Alle Änderungen gelesen.",
+    markAllRead = "Alle als gelesen markieren",
+    currentBuild = "Aktueller Build",
+    impactTalent = "Hohe Priorität / gewähltes Talent",
+    impactBar = "Auf der Aktionsleiste",
+    impactLearned = "Erlernte Fähigkeit",
+    barMarks = "Ungelesene Änderungen auf Aktionsleisten markieren",
     buildCheck = "Meinen Build prüfen",
     buildBack = "Zurück zu Für mich",
     buildAffected = "Vom Update betroffen",

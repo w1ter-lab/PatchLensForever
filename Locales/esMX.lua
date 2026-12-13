@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.esMX = {
+    history = "Historial",
+    patchHistory = "Historial de parches",
+    unreadCount = "Sin leer / %d",
+    noUnread = "Leíste todos los cambios.",
+    markAllRead = "Marcar todo como leído",
+    currentBuild = "Configuración actual",
+    impactTalent = "Prioridad alta / talento elegido",
+    impactBar = "En la barra de acción",
+    impactLearned = "Habilidad aprendida",
+    barMarks = "Marcar cambios sin leer en las barras de acción",
     buildCheck = "Revisar mi configuración",
     buildBack = "Volver a Para mí",
     buildAffected = "Afectado por la actualización",

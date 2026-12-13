@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.frFR = {
+    history = "Historique",
+    patchHistory = "Historique des mises à jour",
+    unreadCount = "Non lus / %d",
+    noUnread = "Tous les changements ont été lus.",
+    markAllRead = "Tout marquer comme lu",
+    currentBuild = "Build actuel",
+    impactTalent = "Priorité élevée / talent choisi",
+    impactBar = "Sur la barre d’action",
+    impactLearned = "Technique apprise",
+    barMarks = "Marquer les changements non lus sur les barres d’action",
     buildCheck = "Vérifier mon build",
     buildBack = "Retour à Pour moi",
     buildAffected = "Concerné par la mise à jour",

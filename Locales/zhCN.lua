@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.zhCN = {
+    history = "历史",
+    patchHistory = "补丁历史",
+    unreadCount = "未读 / %d",
+    noUnread = "已读完所有改动。",
+    markAllRead = "全部标为已读",
+    currentBuild = "按当前天赋方案",
+    impactTalent = "高优先级 / 已选天赋",
+    impactBar = "已放入动作条",
+    impactLearned = "已学技能",
+    barMarks = "在动作条上标记未读改动",
     buildCheck = "检查我的天赋方案",
     buildBack = "返回与我相关",
     buildAffected = "受更新影响",

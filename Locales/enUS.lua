@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.enUS = {
+    history = "History",
+    patchHistory = "Patch history",
+    unreadCount = "Unread / %d",
+    noUnread = "All changes read.",
+    markAllRead = "Mark all as read",
+    currentBuild = "Current build",
+    impactTalent = "High priority / selected talent",
+    impactBar = "On your action bar",
+    impactLearned = "Learned ability",
+    barMarks = "Mark unread changes on action bars",
     buildCheck = "Check My Build",
     buildBack = "Back to For Me",
     buildAffected = "Affected by the update",

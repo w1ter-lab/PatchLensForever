@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.zhTW = {
+    history = "歷史",
+    patchHistory = "更新紀錄",
+    unreadCount = "未讀 / %d",
+    noUnread = "所有改動皆已讀。",
+    markAllRead = "全部標示為已讀",
+    currentBuild = "依目前天賦配置",
+    impactTalent = "高優先度 / 已選天賦",
+    impactBar = "已放入快捷列",
+    impactLearned = "已學會的技能",
+    barMarks = "在快捷列標示未讀改動",
     buildCheck = "檢查我的天賦配置",
     buildBack = "返回與我相關",
     buildAffected = "受更新影響",

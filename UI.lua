@@ -4,6 +4,9 @@ local UI = {}
 PL.UI = UI
 
 local ICON = "Interface\\Icons\\INV_Misc_Spyglass_03"
+local FAVORITE_TEXTURE = "Interface\\AddOns\\PatchLensForever\\Media\\FavoriteStar"
+local FAVORITE_SIZE, FAVORITE_RIGHT, FAVORITE_TOP = 28, 9, 7
+local FAVORITE_TEXT_INSET = FAVORITE_RIGHT + FAVORITE_SIZE + 5
 local categoryIcon = {
     buff = "Interface\\Icons\\Spell_Holy_GreaterHeal",
     nerf = "Interface\\Icons\\Ability_Warrior_Sunder",
@@ -17,7 +20,9 @@ local color = {
     text = { .94, .94, .92, 1 }, muted = { .75, .78, .81, 1 },
     buff = { .56, .87, .60, 1 }, nerf = { .99, .61, .57, 1 },
 }
-local tabs, filters = { "mine", "hotfixes", "favorites", "settings" }, { "all", "buff", "nerf", "changed" }
+local tabs, filters = { "mine", "hotfixes", "favorites", "history", "settings" }, { "all", "buff", "nerf", "changed" }
+local Journal = PL.Journal
+local historyRelease, unreadOnly
 local scales = { .75, .9, 1, 1.15, 1.3 }
 local frame, mini, scroll, content, scrollbar, search, filter, heading, metadata
 local tabButtons, rowPool = {}, {}
@@ -113,12 +118,8 @@ local function buttonText(widget, text, active)
     widget.text:SetText(visibleText(text))
     widget.text:SetTextColor(unpack(active and color.gold or color.text))
     widget.background:SetColorTexture(unpack(active and color.selected or color.card))
+    if widget.underline then widget.underline:SetShown(active) end
 end
-
-local starPoints = {
-    { 0, 7 }, { 2, 2.4 }, { 7, 2.2 }, { 3.2, -1.2 }, { 4.4, -6.3 },
-    { 0, -3.5 }, { -4.4, -6.3 }, { -3.2, -1.2 }, { -7, 2.2 }, { -2, 2.4 },
-}
 
 local function favoriteControl(row, subject)
     if not subject then return end
@@ -126,18 +127,18 @@ local function favoriteControl(row, subject)
     if not star then
         star = CreateFrame("Button", nil, row)
         row.star = star
-        star:SetSize(22, 22)
-        star:SetPoint("TOPRIGHT", -11, -8)
-        star:EnableMouse(true)
-        star.face, star.border = controlFace(star, 21)
-        star.mark = {}
-        for index, point in ipairs(starPoints) do
-            local nextPoint = starPoints[index % #starPoints + 1]
-            star.mark[index] = stroke(star, point[1], point[2], nextPoint[1], nextPoint[2])
-        end
-        star.center = solid(star, "ARTWORK", color.gold)
-        star.center:SetSize(4, 4)
-        star.center:SetPoint("CENTER")
+        star:SetSize(FAVORITE_SIZE, FAVORITE_SIZE)
+        star:SetPoint("TOPRIGHT", -FAVORITE_RIGHT, -FAVORITE_TOP)
+        star.icon = star:CreateTexture(nil, "ARTWORK")
+        star.icon:SetSize(22, 22)
+        star.icon:SetPoint("CENTER")
+        star.icon:SetTexture(FAVORITE_TEXTURE)
+        star.glow = star:CreateTexture(nil, "HIGHLIGHT")
+        star.glow:SetAllPoints(star.icon)
+        star.glow:SetTexture(FAVORITE_TEXTURE)
+        star.glow:SetVertexColor(.95, .82, .60)
+        star.glow:SetAlpha(.28)
+        star:SetHighlightTexture(star.glow, "ADD")
         star:SetScript("OnClick", function(self)
             if not InCombatLockdown() then
                 Model.ToggleFavorite(PL.view.favorites, self.subject)
@@ -147,13 +148,11 @@ local function favoriteControl(row, subject)
     end
     local active = Model.IsFavorite(PL.view.favorites, subject)
     star.subject = subject
-    star.face:SetColorTexture(unpack(active and color.selected or color.slate))
-    star.border:SetColorTexture(unpack(active and color.checkedBorder or color.bronze))
-    for _, segment in ipairs(star.mark) do
-        segment:SetThickness(active and 2 or 1.25)
-        segment:SetColorTexture(unpack(active and color.gold or color.muted))
-    end
-    star.center:SetShown(active)
+    -- Both states use the same silhouette and differ by fill as well as color.
+    local left = active and .5 or 0
+    star.icon:SetTexCoord(left, left + .5, 0, 1)
+    star.glow:SetTexCoord(left, left + .5, 0, 1)
+    star.icon:SetVertexColor(unpack(active and color.gold or color.muted))
     star:Show()
 end
 
@@ -235,6 +234,9 @@ local function nextRow(keepBuildEditor)
     if row.check then row.check:Hide() end
     if row.jump then row.jump:Hide() end
     if row.star then row.star:Hide() end
+    if row.impact then row.impact:Hide() end
+    for _, control in ipairs(row.overview or {}) do control:Hide() end
+    if row.accent then row.accent:Hide() end
     if row.buildAction then row.buildAction:Hide() end
     if row.buildEditor then
         if not keepBuildEditor then
@@ -298,6 +300,18 @@ end
 local function card(data)
     local row = nextRow()
     local tone = colorOf(data.kind)
+    local unread = false
+    for _, fix in ipairs(data.changes or {}) do
+        if PL.view.character.unread[fix.id] then unread = true; break end
+    end
+    if data.changes then
+        row.accent = row.accent or row:CreateTexture(nil, "ARTWORK")
+        row.accent:SetPoint("TOPLEFT", 0, -3)
+        row.accent:SetPoint("BOTTOMLEFT", 0, 3)
+        row.accent:SetWidth(unread and 3 or 1)
+        row.accent:SetColorTexture(unpack(unread and color.gold or color.bronze))
+        row.accent:Show()
+    end
     row.icon:Show()
     setIcon(row.icon, data.icon, data.kind)
     local left, top = 56, 11
@@ -308,11 +322,17 @@ local function card(data)
     row.badge:Show()
     row.badge:SetTextColor(unpack(tone))
     favoriteControl(row, data.favorite)
-    local badgeWidth = right - (data.favorite and 28 or 0)
+    local badgeWidth = right + 12 - (data.favorite and FAVORITE_TEXT_INSET or 12)
     local badgeHeight = placeText(row.badge, scrollWidth - right - 12, top, badgeWidth, T(data.kind))
     local bodyTop = top + placeText(row.title, left, top, main, data.title) + 4
     local bodyEnd = bodyTop + placeText(row.body, left, bodyTop, main, data.summary)
-    local rightEnd = math.max(top + badgeHeight, data.favorite and 30 or 0)
+    if data.impact then
+        row.impact = row.impact or label(row, "GameFontHighlightSmall", color.gold)
+        row.impact:Show()
+        bodyEnd = bodyEnd + 5
+        bodyEnd = bodyEnd + placeText(row.impact, left, bodyEnd, main, T(data.impact))
+    end
+    local rightEnd = math.max(top + badgeHeight, data.favorite and FAVORITE_TOP + FAVORITE_SIZE or 0)
     if data.value then
         row.value:Show()
         row.value:SetTextColor(unpack(data.kind == "changed" and color.text or tone))
@@ -365,6 +385,7 @@ local function card(data)
     end
     endRow(row, height, nil, function()
         expanded = expanded ~= data.key and data.key or nil
+        if expanded and unread then Journal.Read(PL.view, data.changes) end
         failedJump = nil
         render()
     end)
@@ -395,7 +416,9 @@ end
 local function officialCard(fix, match, showClass, name, icon, summary, favorite)
     local footer = shortDate(fix.date) .. " / Blizzard"
     if showClass then footer = footer .. " / " .. className(fix) end
+    local _, impact = Journal.Priority(PL.view, match, fix)
     card({
+        changes = { fix }, impact = not showClass and impact or nil,
         key = fix.id, title = name, icon = icon, kind = fix.kind, summary = summary,
         footer = footer, value = fix.after, url = fix.source,
         target = Book.CardTarget(fix, match), release = fix.release, favorite = favorite,
@@ -432,7 +455,9 @@ local function recapCard(entry, name, icon)
             linked[step.source] = true
         end
     end
+    local _, impact = Journal.Priority(PL.view, entry.match, fix)
     card({
+        changes = history, impact = impact,
         key = "recap:" .. fix.id, title = name, icon = icon, kind = "changed", summary = summary,
         footer = dateRange(history[1].date, fix.date) .. " / Blizzard", value = value, sources = sources,
         target = Book.CardTarget(fix, entry.match), release = fix.release,
@@ -514,18 +539,52 @@ selectTab = function(tab, release)
         -- A card outside the current journal can open its own historical release.
         local order = PL.view.releaseOrder
         buildRelease = release and not order[release] and release or nil
-        local plan = PL.view.character.buildPlan
-        buildGoal = plan and plan.goal or Plan.goals[1]
+        buildGoal = PL.view.character.planGoal
         buildText, buildStatus, buildErrorID, buildEditorOpen, goalsOpen = nil, nil, nil, false, false
     end
     if search then search:ClearFocus() end
     render(true)
 end
 
+local function openHistory(unread)
+    historyRelease, unreadOnly = nil, unread
+    selectTab("history")
+end
+
+local function overview(view)
+    local row = nextRow()
+    hideSources(row)
+    row.overview = row.overview or {}
+    local count = view.unreadCount or 0
+    local width = (scrollWidth - 6) / 2
+    local function action(index, caption, handler, active)
+        local control = row.overview[index] or button(row, function(self) self.callback() end)
+        row.overview[index] = control
+        control.callback = handler
+        control:ClearAllPoints()
+        control:SetPoint("TOPLEFT", (index - 1) * (width + 6), 0)
+        control:SetSize(width, 35)
+        buttonText(control, caption, active)
+        control:Show()
+    end
+    action(1, T("buildCheck"), function() selectTab("build") end, true)
+    action(2, count > 0 and T("unreadCount", count) or T("patchHistory"), function() openHistory(count > 0) end)
+    endRow(row, 35, color.slate)
+end
+
 local function displayMine(view)
     if not view.ready then line(T("loading")); return end
+    overview(view)
     if view.recap then line(T("sinceLastLogin"), nil, false, true) end
     local entries = Model.RecapEntries(view.snapshot, view.releaseOrder, view.favoriteSubjects)
+    for index, entry in ipairs(entries) do
+        entry.order = index
+        entry.priority = Journal.Priority(view, entry.match, entry.fix)
+    end
+    table.sort(entries, function(a, b)
+        if a.priority ~= b.priority then return a.priority < b.priority end
+        return a.order < b.order
+    end)
     for _, entry in ipairs(entries) do
         local name, icon, summary = hotfixText(entry.fix, entry.match)
         if entry.history then
@@ -538,11 +597,58 @@ local function displayMine(view)
         line(T("noRelevant"))
         line(T("hotfixes"), function() selectTab("hotfixes") end, true)
     end
-    line(T("buildCheck"), function() selectTab("build") end)
     if view.observed and #view.observed > 0 then
         line(T("observed"), nil, false, true)
         observations(view)
     end
+end
+
+local function displayHistory(view)
+    if not view.ready then line(T("loading")); return end
+    local char = view.character
+    line(unreadOnly and T("patchHistory") or T("unreadCount", view.unreadCount),
+        function() openHistory(not unreadOnly) end, unreadOnly)
+    if view.unreadCount > 0 then
+        line(T("markAllRead"), function()
+            Journal.Read(view, PL.hotfixes)
+            openHistory(false)
+        end)
+    end
+    local groups = {}
+    for _, fix in ipairs(PL.hotfixes) do
+        local saved = char.releaseMatches[fix.release]
+        local match = Model.Match(view.snapshot, fix)
+        local unread = char.unread[fix.id]
+        if unread or expanded == fix.id or (not unreadOnly and ((saved and saved[fix.id]) or (not saved and match))) then
+            local group = groups[fix.release] or {}
+            group[#group + 1] = { fix = fix, match = match }
+            groups[fix.release] = group
+        end
+    end
+    local found = false
+    for _, release in ipairs(PL.releases) do
+        local id = release.id
+        local group = groups[id]
+        if group then
+            found = true
+            local selected = historyRelease == id
+            local caption = shortDate(release.date, true) .. "  /  " .. #group
+            if not char.releaseMatches[id] then caption = caption .. "  /  " .. T("currentBuild") end
+            local function toggleRelease()
+                historyRelease = not selected and id or nil
+                expanded = nil
+                render()
+            end
+            line(caption, not unreadOnly and toggleRelease or nil, selected, true)
+            if selected or unreadOnly then
+                for _, item in ipairs(group) do
+                    local name, icon, summary = hotfixText(item.fix, item.match)
+                    officialCard(item.fix, item.match, true, name, icon, summary)
+                end
+            end
+        end
+    end
+    if not found then line(T(unreadOnly and "noUnread" or "noRelevant")) end
 end
 
 local goalLabels = { leveling = "buildLeveling", dungeons = "buildDungeons", raids = "buildRaids", pvp = "buildPVP" }
@@ -613,7 +719,8 @@ local function storeBuildPlan(view, imported)
         plan = Plan.SaveCurrent(context, view.release, buildGoal)
     end
     if plan then
-        view.character.buildPlan = plan
+        view.character.buildPlans[plan.goal] = plan
+        view.character.planGoal = plan.goal
         buildGoal, buildText = plan.goal, Plan.Encode(plan)
     end
     buildStatus, buildErrorID = plan and "buildSaved" or err, id
@@ -636,7 +743,22 @@ local function displayBuild(view)
         line(T("loading"))
     end
 
-    local plan, context = view.character.buildPlan, Plan.Read(view)
+    local plan, context = view.character.buildPlans[buildGoal], Plan.Read(view)
+    line(T("field", T("buildGoal"), T(goalLabels[buildGoal])), function()
+        goalsOpen = not goalsOpen
+        render()
+    end, true)
+    if goalsOpen then
+        for _, goal in ipairs(Plan.goals) do
+            local option = goal
+            line(T(goalLabels[option]), function()
+                view.character.planGoal = option
+                buildGoal, goalsOpen = option, false
+                buildText, buildStatus, buildErrorID, buildEditorOpen = nil, nil, nil, false
+                render()
+            end, option == buildGoal)
+        end
+    end
     local valid, status, id, changes, refund
     line(T("buildDifferent"), nil, false, true)
     if not plan then
@@ -689,24 +811,6 @@ local function displayBuild(view)
             provenance[#provenance + 1] = T("field", T("buildSource"), source)
         end
         if #provenance > 0 then line(table.concat(provenance, " / ")) end
-    end
-    line(T("field", T("buildGoal"), T(goalLabels[buildGoal])), function()
-        goalsOpen = not goalsOpen
-        render()
-    end)
-    if goalsOpen then
-        for _, goal in ipairs(Plan.goals) do
-            local option = goal
-            line(T(goalLabels[option]), function()
-                buildGoal, goalsOpen = option, false
-                if plan then
-                    local refreshText = buildText == nil or buildText == Plan.Encode(plan)
-                    plan.goal = option
-                    if refreshText then buildText = Plan.Encode(plan) end
-                end
-                render()
-            end, option == buildGoal)
-        end
     end
     if context then
         line(T(plan and "buildReplaceCurrent" or "buildSaveCurrent"), function() storeBuildPlan(view, false) end)
@@ -769,8 +873,9 @@ local function favoriteReference(title, hint, subject)
     favoriteControl(row, subject)
     row.title:Show()
     row.footer:Show()
-    local y = 9 + placeText(row.title, 12, 9, scrollWidth - 50, title) + 3
-    local height = y + placeText(row.footer, 12, y, scrollWidth - 50, hint) + 8
+    local width = scrollWidth - 12 - FAVORITE_TEXT_INSET
+    local y = 9 + placeText(row.title, 12, 9, width, title) + 3
+    local height = y + placeText(row.footer, 12, y, width, hint) + 8
     endRow(row, math.max(40, height))
 end
 
@@ -821,6 +926,11 @@ local function displayFavorites(view)
 end
 
 local function displaySettings()
+    line(T("barMarks"), function()
+        PL.settings.barMarks = not PL.settings.barMarks
+        Journal.Refresh(PL.view)
+        render()
+    end, false, false, "barMarks")
     line(T("autoOpen"), function()
         PL.settings.autoOpen = not PL.settings.autoOpen
         render()
@@ -900,7 +1010,10 @@ render = function(resetScroll)
     if view.className then meta[#meta + 1] = view.className end
     if release then meta[#meta + 1] = release end
     metadata:SetText(visibleText(table.concat(meta, " / ")))
-    for index, key in ipairs(tabs) do buttonText(tabButtons[index], T(key), key == currentTab) end
+    for index, key in ipairs(tabs) do
+        local active = key == currentTab or (key == "mine" and currentTab == "build")
+        buttonText(tabButtons[index], T(key), active)
+    end
     local all = currentTab == "hotfixes"
     search:SetShown(all)
     filter:SetShown(all)
@@ -913,6 +1026,7 @@ render = function(resetScroll)
     if currentTab == "mine" then displayMine(view)
     elseif all then displayAll(view)
     elseif currentTab == "favorites" then displayFavorites(view)
+    elseif currentTab == "history" then displayHistory(view)
     elseif currentTab == "build" then displayBuild(view)
     else displaySettings() end
 
@@ -941,7 +1055,7 @@ function UI.Resize()
     if not frame then return end
     local screenW, screenH = UIParent:GetSize()
     local scale = math.min(PL.settings.scale, (screenW - 20) / 410, (screenH - 20) / 340)
-    local width = math.min(520, math.floor((screenW - 20) / scale))
+    local width = math.min(582, math.floor((screenW - 20) / scale))
     maxHeight = math.min(580, math.floor((screenH - 20) / scale))
     frame:SetScale(scale)
     frame:SetWidth(width)
@@ -966,6 +1080,13 @@ local function layoutMini()
     mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(radians) * radius, math.sin(radians) * radius)
 end
 
+function UI.UpdateUnread()
+    if not mini then return end
+    local count = PL.view.unreadCount or 0
+    mini.counter.text:SetText(count > 99 and "99+" or tostring(count))
+    mini.counter:SetShown(count > 0)
+end
+
 function UI.UpdateMinimap()
     if mini then mini:SetShown(PL.settings.minimap); layoutMini() end
 end
@@ -976,6 +1097,15 @@ function UI.Initialize()
     mini:SetSize(30, 30)
     mini:SetFrameStrata("MEDIUM")
     mini:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+    mini.counter = CreateFrame("Frame", nil, mini)
+    mini.counter:SetSize(25, 16)
+    mini.counter:SetPoint("BOTTOMRIGHT", 7, -3)
+    panel(mini.counter, color.slate, color.checkedBorder)
+    mini.counter.text = label(mini.counter, "GameFontHighlightSmall", color.gold)
+    mini.counter.text:SetAllPoints()
+    mini.counter.text:SetJustifyH("CENTER")
+    mini.counter.text:SetJustifyV("MIDDLE")
+    UI.UpdateUnread()
     local icon = mini:CreateTexture(nil, "BACKGROUND")
     icon:SetTexture(ICON)
     icon:SetSize(18, 18)
@@ -1003,6 +1133,7 @@ function UI.Initialize()
         if InCombatLockdown() then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(T("addon"))
+        if (PL.view.unreadCount or 0) > 0 then GameTooltip:AddLine(T("unreadCount", PL.view.unreadCount)) end
         GameTooltip:AddLine(T("minimapHint"), unpack(color.muted))
         GameTooltip:Show()
     end)
@@ -1057,7 +1188,14 @@ local function createWindow()
 
     for index, key in ipairs(tabs) do
         local tab = key
-        tabButtons[index] = button(frame, function() selectTab(tab) end)
+        tabButtons[index] = button(frame, function()
+            if tab == "history" then openHistory(false) else selectTab(tab) end
+        end)
+        local underline = solid(tabButtons[index], "ARTWORK", color.gold)
+        underline:SetPoint("BOTTOMLEFT", 1, 0)
+        underline:SetPoint("BOTTOMRIGHT", -1, 0)
+        underline:SetHeight(2)
+        tabButtons[index].underline = underline
     end
     search = CreateFrame("EditBox", nil, frame)
     search:SetPoint("TOPLEFT", 13, -105)

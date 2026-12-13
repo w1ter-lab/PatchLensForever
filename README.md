@@ -18,6 +18,14 @@ The addon ships with a selection of [official Blizzard hotfixes](https://us.foru
 
 To report a bug or suggest a missing hotfix, open an issue and include your game build and addon version. Hotfix data is in `Data/Hotfixes.lua`.
 
+## Priority and history
+
+For Me lists selected talents first, then spells on visible standard action bars, followed by other learned abilities. Priority reflects your selections and bar layout. Open a card to read it. The minimap counter counts individual unread hotfixes, including each step of a combined card. Opening the combined card clears all its steps.
+
+History keeps the matches from the first presentation of each release. Older notes marked **Current build** are matched against your character now. Click the unread count to filter the list. You can mark all changes read there.
+
+Outside combat, a green, red or gold corner marker identifies unread buffs, nerfs or other changes on standard action buttons. Hover for details. Mixed changes use gold. Macros and items are skipped. Disable the markers in Settings.
+
 ## Spellbook and talents
 
 Learned spells affected by the current update have a gold mark. Hover over a spell to see the date and any confirmed values. In **All Changes**, click a release heading to mark that release's spells for this session. Expand a hotfix card to open its spell or talent in the game UI when the exact entry is available. The card keeps the details if the game cannot show the entry.
@@ -30,7 +38,7 @@ Click the star on a spell or talent in **All Changes** to follow it, including a
 
 Open **Check My Build** from **For Me** or expand a relevant hotfix card. The report lists official changes that apply to your current spells and talents, rank differences from your plan, and any action the addon can verify. The plan covers the current class talent tree. Choose Leveling, Dungeons, Raids, or PvP as its goal.
 
-Save your character's current talents as a reference, or paste a plan in **View or paste a PLF1 plan** and choose **Import plan**. Each character has one plan. Saving or importing successfully replaces it. A saved plan can be copied from the same text box.
+Each character has four plan slots, one per goal. Select a goal and save your current talents, or paste a plan in **View or paste a PLF1 plan** and choose **Import plan**. The imported goal determines which slot gets replaced. You can copy a saved plan from the same text box.
 
 ```text
 PLF1

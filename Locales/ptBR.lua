@@ -1,5 +1,15 @@
 local _, PL = ...
 PL.locales.ptBR = {
+    history = "Histórico",
+    patchHistory = "Histórico de patches",
+    unreadCount = "Não lidas / %d",
+    noUnread = "Todas as alterações foram lidas.",
+    markAllRead = "Marcar tudo como lido",
+    currentBuild = "Build atual",
+    impactTalent = "Prioridade alta / talento escolhido",
+    impactBar = "Na barra de ações",
+    impactLearned = "Habilidade aprendida",
+    barMarks = "Marcar alterações não lidas nas barras de ações",
     buildCheck = "Verificar minha build",
     buildBack = "Voltar para Para mim",
     buildAffected = "Afetado pela atualização",
