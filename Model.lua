@@ -116,6 +116,42 @@ function Model.PendingReleases(char, releases)
     return { latest }, latestNotes, false
 end
 
+-- Server bulletins and client builds have independent viewing boundaries.
+-- A player can already have seen the build when the bulletin arrives.
+function Model.LoginReleases(char, current)
+    local catalog, bulletins = {}, {}
+    for _, release in ipairs(Model.ReleasesForClient(current)) do
+        if release.kind ~= "bulletin" then catalog[#catalog + 1] = release end
+    end
+    for _, release in ipairs(PL.releases) do
+        if release.kind == "bulletin" then
+            bulletins[#bulletins + 1] = release
+        else
+            break
+        end
+    end
+    if not bulletins[1] then
+        return Model.PendingReleases(char, Model.ReleasesForClient(current))
+    end
+    local pending, _, recap = Model.PendingReleases(char, catalog)
+    local updates, latest, missed = Model.PendingReleases(char, bulletins)
+    if #updates > 0 and not missed then
+        -- Returning players may predate the first build-independent bulletin.
+        for _, release in ipairs(catalog) do
+            if char.viewedReleases[release.id] or char.legacyClient and release.client == char.legacyClient then
+                updates, missed = bulletins, true
+                break
+            end
+        end
+    end
+    -- A first login gets just the latest bulletin, plus the silent build marker.
+    if not recap then
+        pending = pending[1] and pending[1].id == current.id and { current } or {}
+    end
+    for _, release in ipairs(pending) do updates[#updates + 1] = release end
+    return updates, latest, #updates > 0 and (missed or recap)
+end
+
 function Model.RecordPresentation(char, releases)
     for _, release in ipairs(releases) do char.viewedReleases[release.id] = true end
 end
@@ -349,6 +385,43 @@ function Model.ObserveRelease(char, release)
         end
     end
     char.patchComparison = { client = release.client, changes = changes }
+    return changes
+end
+
+-- Only compare the first complete read with the previous session. Learning
+-- spells or changing equipment mid-session must not move this baseline.
+function Model.LoginObservations(char, release, previous, current)
+    local patch = Model.ObserveRelease(char, release) or {}
+    if not previous or client(previous) ~= client(current) then
+        char.loginComparison = nil
+        return patch
+    end
+    if previous.level ~= current.level or not sameBuild(previous, current)
+        or previous.locale ~= current.locale then
+        char.loginComparison = nil
+        return {}
+    end
+    local saved = char.loginComparison
+    if saved and saved.snapshot == current.id then return saved.changes end
+    local changes = {}
+    for _, change in ipairs(Model.Compare(previous, current).observed) do
+        if change.kind == "changed" then
+            local item = change.item
+            local old = previous.spells[item.baseID]
+            if item.entryID then
+                old = previous.talents[item.scope .. ":" .. item.nodeID .. ":" .. item.entryID]
+            end
+            if old and item.spellID and old.spellID == item.spellID and old.rank == item.rank then
+                changes[#changes + 1] = change
+            end
+        end
+    end
+    if #changes == 0 then
+        char.loginComparison = nil
+        if char.anchor == current.id then return patch end
+        return {}
+    end
+    char.loginComparison = { snapshot = current.id, changes = changes }
     return changes
 end
 

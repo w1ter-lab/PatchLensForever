@@ -518,10 +518,17 @@ local function observations(view)
             local name = spellName(item.spellID) or item.name or T("spell")
             local key = "observed:" .. tostring(item.entryID or item.baseID)
             local reason = change.reason
+            local field = change.fields and change.fields[1]
+            local value
+            if field and type(field.old) == "number" and type(field.new) == "number"
+                and field.key ~= "spellID" then
+                value = changeValue(field.key, field.old) .. " -> " .. changeValue(field.key, field.new)
+            end
             local icon = (item.spellID and C_Spell and C_Spell.GetSpellTexture(item.spellID)) or item.icon
             cards[#cards + 1] = {
                 kind = "changed", title = name, key = key, icon = icon,
-                summary = T(reason), footer = T("characterData"),
+                summary = field and T(field.key) or T(reason), value = value,
+                footer = T("characterData"),
                 details = function() return observationDetails(change) end,
             }
         end
@@ -593,7 +600,7 @@ local function displayMine(view)
             officialCard(entry.fix, entry.match, false, name, icon, summary)
         end
     end
-    if #entries == 0 then
+    if #entries == 0 and not (view.observed and #view.observed > 0) then
         line(T("noRelevant"))
         line(T("hotfixes"), function() selectTab("hotfixes") end, true)
     end
@@ -716,7 +723,7 @@ local function storeBuildPlan(view, imported)
             if not valid then plan = nil end
         end
     else
-        plan = Plan.SaveCurrent(context, view.release, buildGoal)
+        plan = Plan.SaveCurrent(context, view.planRelease, buildGoal)
     end
     if plan then
         view.character.buildPlans[plan.goal] = plan
@@ -786,10 +793,10 @@ local function displayBuild(view)
             line(T("buildNoAction"))
         else
             if refund then line(T("buildRefund")) end
-            if Plan.Compatibility(plan, view.release) ~= "buildCompatible" then
+            if Plan.Compatibility(plan, view.planRelease) ~= "buildCompatible" then
                 line(T("buildReview"))
             elseif not refund then
-                local nextID, reason = Plan.Next(plan, context, view.release)
+                local nextID, reason = Plan.Next(plan, context, view.planRelease)
                 if nextID then
                     line(T("buildNext", Plan.Name(context, nextID), (context.current[nextID] or 0) + 1))
                 else
@@ -801,7 +808,7 @@ local function displayBuild(view)
 
     line(T("buildPlan"), nil, false, true)
     if plan then
-        local compatibility = Plan.Compatibility(plan, view.release)
+        local compatibility = Plan.Compatibility(plan, view.planRelease)
         if compatibility == "buildCompatible" and not valid then compatibility = "buildUnverified" end
         line(T(compatibility, plan.client))
         local provenance = {}
@@ -994,10 +1001,13 @@ render = function(resetScroll)
     rowsUsed, cursor = 0, 0
     local view = PL.view
     heading:SetText(T(currentTab == "build" and "buildCheck" or "heading"))
-    local release = shortDate(view.release.date, true) or view.release.build
+    local release = shortDate((view.notes or view.release).date, true) or view.release.build
     if currentTab == "mine" and view.recap then
         local pending = view.pendingReleases
-        release = dateRange(pending[#pending].date, pending[1].date, true) or release
+        if #pending > 1 and pending[#pending].date and pending[1].date then
+            local a, b = pending[#pending].date, pending[1].date
+            release = dateRange(a < b and a or b, a < b and b or a, true) or release
+        end
     elseif currentTab == "build" and buildRelease then
         for _, item in ipairs(PL.releases) do
             if item.id == buildRelease then

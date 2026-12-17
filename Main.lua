@@ -3,6 +3,7 @@ local Model, Capture = PL.Model, PL.Capture
 local events = CreateFrame("Frame")
 local character, timer, retries, queued, enteredWorld, captureStatus
 local RETRIES = 5
+local previousLogin, compared, waitingForName
 
 function PL.MarkReleaseVisible()
     local view = PL.view
@@ -63,18 +64,37 @@ run = function()
             return
         end
     end
-    if snapshot and snapshot.eraReady then
+    if snapshot and snapshot.eraReady and status == "partial" then
+        -- Keep the last complete baseline even if a tooltip never loads.
+        PL.view.snapshot, PL.view.ready = snapshot, true
+        present()
+        return
+    end
+    if snapshot and snapshot.eraReady and not status then
         local saved = Model.Save(character, snapshot)
         PL.view.className = UnitClass("player")
         PL.view.snapshot, PL.view.ready = saved, true
-        PL.view.observed = Model.ObserveRelease(character, PL.view.release)
+        if not compared then
+            PL.view.observed = Model.LoginObservations(character, PL.view.release, previousLogin, saved)
+            previousLogin, compared = nil, true
+        end
         present()
     end
 end
 
 local function init()
     local name, realm = UnitFullName("player")
+    if issecretvalue then
+        if issecretvalue(name) then name = nil end
+        if issecretvalue(realm) then realm = nil end
+    end
     name = name or UnitName("player")
+    if issecretvalue and issecretvalue(name) then name = nil end
+    if not name then
+        waitingForName = true
+        return
+    end
+    waitingForName = nil
     local key = UnitGUID("player") or (name .. "-" .. (realm or GetNormalizedRealmName()))
     local version, build, buildDate = GetBuildInfo()
     local className = UnitClass("player")
@@ -92,13 +112,15 @@ local function init()
     character.readFixes = character.readFixes or {}
     local favoriteSubjects, favoriteAliases = Model.FavoriteSubjects(PL.hotfixes)
     local release = Model.CurrentRelease(version, build, buildDate)
-    local pending, latestNotes, recap = Model.PendingReleases(character, Model.ReleasesForClient(release))
+    previousLogin = character.history[character.latest]
+    local pending, latestNotes, recap = Model.LoginReleases(character, release)
     local releaseOrder = {}
     for index, item in ipairs(#pending > 0 and pending or { latestNotes }) do
         releaseOrder[item.id] = index
     end
     PL.view = {
-        release = release, pendingReleases = pending, releaseOrder = releaseOrder, recap = recap,
+        release = release, notes = latestNotes,
+        planRelease = latestNotes.kind == "bulletin" and { id = latestNotes.id, client = release.client } or release, pendingReleases = pending, releaseOrder = releaseOrder, recap = recap,
         playerName = name, className = className, ready = false,
         favorites = character.favorites,
         character = character,
@@ -106,6 +128,7 @@ local function init()
     }
     PL.UI.Initialize()
     PL.Spellbook.Initialize()
+    if enteredWorld then schedule(0.8, true) end
 end
 
 events:SetScript("OnEvent", function(_, event, value, success)
@@ -127,11 +150,14 @@ events:SetScript("OnEvent", function(_, event, value, success)
         init()
     elseif event == "PLAYER_ENTERING_WORLD" then
         enteredWorld = true
-        schedule(0.8, true)
+        if waitingForName then init() else schedule(0.8, true) end
+    elseif waitingForName and event ~= "PLAYER_REGEN_ENABLED" then
+        return
     elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED"
         or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_SHAPESHIFT_FORM" then
         PL.Journal.ScheduleBars()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if waitingForName then init(); return end
         PL.Journal.ScheduleBars()
         if queued then schedule(0.35) end
         PL.Spellbook.Refresh()

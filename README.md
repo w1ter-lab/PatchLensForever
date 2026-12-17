@@ -12,9 +12,13 @@ On first use, PatchLens shows the latest available update. After that, **Since L
 2. Extract it into `World of Warcraft\_forever_\Interface\AddOns`. The `PatchLensForever` folder should contain `PatchLensForever.toc`.
 3. Enable **PatchLens Forever** on the character selection screen. In game, type `/patchlens` or click the spyglass by the minimap.
 
+## Automatic comparison
+
+Open **For Me** with `/patchlens`. On login, PatchLens compares the first complete reading against the last saved state, even on the same client build. Same-build comparisons require the same level, talents, language, spell IDs and ranks. Expand the neutral observation cards to inspect fields. Gear, auras and wording changes can affect these values. Observations alone never trigger the login window.
+
 ## Hotfix data
 
-The addon ships with a selection of [official Blizzard hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-9-2026/2403040), not the full changelog. New entries come with addon updates; PatchLens does not download them in game.
+The addon ships with a selection of [official Blizzard hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-16-2026/2403040), not the full changelog. New entries come with addon updates; PatchLens does not download them in game.
 
 To report a bug or suggest a missing hotfix, open an issue and include your game build and addon version. Hotfix data is in `Data/Hotfixes.lua`.
 

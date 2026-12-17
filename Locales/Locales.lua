@@ -36,13 +36,14 @@ end
 function PL.HotfixValues(fix)
     local before = fix.before ~= "" and fix.before or nil
     local after = fix.after ~= "" and fix.after or nil
-    if before and after then return before .. " → " .. after end
+    if before and after then return before .. " -> " .. after end
     if after then return PL.Text("field", PL.Text("after"), after) end
     if before then return PL.Text("field", PL.Text("before"), before) end
 end
 
 function PL.HotfixSummary(fix)
-    return (fix.summaryKey and PL.Translate(fix.summaryKey)) or PL.Text("englishText", fix.summary)
+    local text = (fix.summaryKey and PL.Translate(fix.summaryKey)) or PL.Text("englishText", fix.summary)
+    return text .. (fix.breakdown or "")
 end
 
 -- Lua 5.1's lower() only handles ASCII. The remaining scripts in the UI have no case.

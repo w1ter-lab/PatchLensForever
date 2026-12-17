@@ -12,7 +12,7 @@ local function number(value)
 end
 
 function Book.ReleaseID()
-    return selectedRelease or (PL.view and PL.view.release.id)
+    return selectedRelease or (PL.view and (PL.view.notes or PL.view.release).id)
 end
 
 local function playerSpell(info)
