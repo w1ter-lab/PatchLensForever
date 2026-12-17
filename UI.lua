@@ -475,7 +475,7 @@ local function recapCard(entry, name, icon)
 end
 
 local function changeValue(key, value)
-    if key == "castTime" then return T("milliseconds", value) end
+    if key == "castTime" then return PL.CastDuration(value) end
     if key == "minRange" or key == "maxRange" then return T("yards", value) end
     if key == "description" and value == "" then return nil end
     if key == "costs" then
@@ -520,14 +520,18 @@ local function observations(view)
             local reason = change.reason
             local field = change.fields and change.fields[1]
             local value
-            if field and type(field.old) == "number" and type(field.new) == "number"
+            local summary = field and T(field.key) or T(reason)
+            if field and field.key == "castTime" then
+                local before, after = PL.CastDuration(field.old), PL.CastDuration(field.new)
+                if before and after then summary = T("castTransition", before, after) end
+            elseif field and type(field.old) == "number" and type(field.new) == "number"
                 and field.key ~= "spellID" then
                 value = changeValue(field.key, field.old) .. " -> " .. changeValue(field.key, field.new)
             end
             local icon = (item.spellID and C_Spell and C_Spell.GetSpellTexture(item.spellID)) or item.icon
             cards[#cards + 1] = {
                 kind = "changed", title = name, key = key, icon = icon,
-                summary = field and T(field.key) or T(reason), value = value,
+                summary = summary, value = value,
                 footer = T("characterData"),
                 details = function() return observationDetails(change) end,
             }

@@ -99,7 +99,7 @@ local function captureSpell(snapshot, state, baseID, spellID, item, level, slotF
     snapshot.spells[baseID] = {
         baseID = baseID, spellID = spellID, name = name, subtext = subtext, rank = rank, family = family,
         icon = plain(info.originalIconID, "number") or (item and plain(item.iconID, "number")),
-        description = description, castTime = plain(info.castTime, "number"),
+        description = description, castTime = PL.Model.CastTime(plain(info.castTime, "number")),
         minRange = plain(info.minRange, "number"), maxRange = plain(info.maxRange, "number"),
         learnLevel = id(level), costs = cached and info.spellID and powerCosts(spellID) or nil,
     }

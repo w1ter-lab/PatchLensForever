@@ -23,6 +23,18 @@ function PL.Text(key, ...)
     return value
 end
 
+function PL.CastDuration(ms)
+    local ticks = PL.Model.CastHundredths(ms)
+    if not ticks then return nil end
+    if ticks == 0 then return PL.Text("instantCast") end
+    local whole, fraction = math.floor(ticks / 100), ticks % 100
+    local number = tostring(whole)
+    if fraction ~= 0 then
+        number = number .. PL.Text("decimalMark") .. (("%02d"):format(fraction):gsub("0$", ""))
+    end
+    return PL.Text("castSeconds", number)
+end
+
 function PL.ShortDate(isoDate, full)
     if not isoDate then return nil end
     local year, month, day = isoDate:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")

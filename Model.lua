@@ -252,6 +252,64 @@ local function entry(result, section, kind, reason, item, old, new, fields)
     }
 end
 
+-- The client reports effective milliseconds. Negative sentinel values are
+-- not durations. Round only for display and comparisons, never in storage.
+function Model.CastTime(ms)
+    if type(ms) == "number" and ms >= 0 and ms < math.huge then return ms end
+end
+
+function Model.CastHundredths(ms)
+    if not Model.CastTime(ms) then return nil end
+    return ms == 0 and 0 or math.max(1, math.floor(ms / 10 + .5))
+end
+
+-- Two distinct casts moving by a common factor can reflect a temporary
+-- speed modifier. Allow rounding to whole milliseconds in both snapshots.
+-- This is a noise filter, not evidence of a particular aura.
+local function sharedSpeed(a, samples, item)
+    if a.old == 0 or a.new == 0 then return false end
+    for _, sample in ipairs(samples) do
+        local b, other = sample.field, sample.item
+        if b.old > 0 and b.new > 0 and a.old ~= b.old
+            and item.spellID ~= other.spellID
+            and (not item.family or item.family ~= other.family)
+            and (a.old < a.new) == (b.old < b.new) then
+            local errorMS = math.abs(a.new * b.old - b.new * a.old)
+            if errorMS <= (a.old + a.new + b.old + b.new) / 2 then return true end
+        end
+    end
+    return false
+end
+
+-- Run on old cached comparisons too, without discarding unrelated fields.
+local function filterCasts(changes)
+    local samples = {}
+    for _, change in ipairs(changes) do
+        for _, field in ipairs(change.fields or {}) do
+            if field.key == "castTime" and Model.CastTime(field.old) and Model.CastTime(field.new)
+                and Model.CastHundredths(field.old) ~= Model.CastHundredths(field.new) then
+                samples[#samples + 1] = { field = field, item = change.item }
+            end
+        end
+    end
+    for i = #changes, 1, -1 do
+        local change = changes[i]
+        local fields = change.fields
+        if fields then
+            for j = #fields, 1, -1 do
+                local f = fields[j]
+                if f.key == "castTime" and (not Model.CastTime(f.old) or not Model.CastTime(f.new)
+                    or Model.CastHundredths(f.old) == Model.CastHundredths(f.new)
+                    or sharedSpeed(f, samples, change.item)) then
+                    table.remove(fields, j)
+                end
+            end
+            if #fields == 0 then table.remove(changes, i) end
+        end
+    end
+    return changes
+end
+
 local properties = { "description", "castTime", "minRange", "maxRange", "learnLevel" }
 
 local function itemFields(old, new, sameLocale, isSpell)
@@ -365,13 +423,14 @@ function Model.Compare(before, after)
         end
     end
     spellChanges(result, before, after, canCompare, not result.localeChanged)
+    filterCasts(result.observed)
     return result
 end
 
 function Model.ObserveRelease(char, release)
     if release.kind ~= "client" then return nil end
     local saved = char.patchComparison
-    if saved and saved.client == release.client then return saved.changes end
+    if saved and saved.client == release.client then return filterCasts(saved.changes) end
     local before, after = Model.DefaultPair(char)
     local changes = {}
     if before and after and client(before) ~= client(after) and sameBuild(before, after)
@@ -402,7 +461,7 @@ function Model.LoginObservations(char, release, previous, current)
         return {}
     end
     local saved = char.loginComparison
-    if saved and saved.snapshot == current.id then return saved.changes end
+    if saved and saved.snapshot == current.id then return filterCasts(saved.changes) end
     local changes = {}
     for _, change in ipairs(Model.Compare(previous, current).observed) do
         if change.kind == "changed" then
