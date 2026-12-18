@@ -18,7 +18,7 @@ Open **For Me** with `/patchlens`. On login, PatchLens compares the first comple
 
 ## Hotfix data
 
-The addon ships with a selection of [official Blizzard hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-16-2026/2403040), not the full changelog. New entries come with addon updates; PatchLens does not download them in game.
+The addon ships with a selection of [official Blizzard hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040), not the full changelog. New entries come with addon updates; PatchLens does not download them in game.
 
 To report a bug or suggest a missing hotfix, open an issue and include your game build and addon version. Hotfix data is in `Data/Hotfixes.lua`.
 

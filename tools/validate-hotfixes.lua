@@ -82,6 +82,20 @@ for index, fix in ipairs(data.hotfixes) do
     checkKey(label, "summaryKey", fix.summaryKey)
     if fix.titleKey ~= nil then checkKey(label, "titleKey", fix.titleKey) end
     if fix.metric ~= nil then checkMetric(label, fix) end
+    if fix.requiresTalent ~= nil and (type(fix.requiresTalent) ~= "number"
+        or fix.requiresTalent <= 0 or fix.requiresTalent % 1 ~= 0) then
+        errors[#errors + 1] = label .. ": invalid required talent spell ID"
+    end
+    if fix.requiresRace ~= nil and (type(fix.requiresRace) ~= "string" or not fix.requiresRace:match("^%a+$")) then
+        errors[#errors + 1] = label .. ": invalid race token"
+    end
+    if fix.racialSpellID ~= nil and (not fix.requiresRace or type(fix.racialSpellID) ~= "number"
+        or fix.racialSpellID <= 0 or fix.racialSpellID % 1 ~= 0) then
+        errors[#errors + 1] = label .. ": invalid racial spell ID or missing race"
+    end
+    if fix.displaySpellID and not hasID(fix.spellIDs, fix.displaySpellID) then
+        errors[#errors + 1] = label .. ": display spell must belong to this change"
+    end
     if not officialSource(fix.source) then
         errors[#errors + 1] = label .. ": missing official Blizzard HTTPS source"
     end

@@ -9,7 +9,9 @@ local forum = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-dece
 -- separate hotfix release can precede it with the same client and its own ID.
 -- Keep IDs and order when editing text. Run lua tools/validate-hotfixes.lua.
 local december = "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-16-2026"
+local dec17 = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28"
 PL.releases = {
+    { id = "hotfix:2026-12-17", kind = "bulletin", date = "2026-12-17" },
     { id = "hotfix:2026-12-16", kind = "bulletin", date = "2026-12-16" },
     { id = "client:1.60.1/71346", client = "1.60.1/71346", kind = "client", date = "2026-12-09" },
     { id = "archive:2026-12-03", date = "2026-12-03" },
@@ -22,6 +24,49 @@ PL.releases = {
 -- A metric names one exact target, parameter and unit. Only use it with
 -- confirmed absolute values; a relative change such as "+25%" stays separate.
 PL.hotfixes = {
+    -- Conditions are additional requirements, never aliases of the affected spell.
+    {
+        id = "2026-12-17-mage-wrath-gnome", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "gnomeRacialFix",
+        class = "MAGE", kind = "changed", title = "Arcane Wrath",
+        spellIDs = { 1326079, 1326080, 1326081, 1326082 }, requiresRace = "Gnome", racialSpellID = 1259817,
+        summary = "The Gnome racial Eureka! now affects this spell correctly.",
+    },
+    {
+        id = "2026-12-17-mage-wrath-subtlety", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "arcaneTalentFix",
+        class = "MAGE", kind = "changed", title = "Arcane Wrath",
+        spellIDs = { 1326079, 1326080, 1326081, 1326082 }, requiresTalent = 11210,
+        summary = "Arcane Subtlety now affects this spell correctly.",
+    },
+    {
+        id = "2026-12-17-mage-counterspell-subtlety", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "arcaneTalentFix",
+        class = "MAGE", kind = "changed", title = "Counterspell",
+        spellIDs = { 2139 }, requiresTalent = 11210,
+        summary = "Arcane Subtlety now affects this spell correctly.",
+    },
+    {
+        id = "2026-12-17-warlock-rain-of-fire", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "rainHasteFix",
+        class = "WARLOCK", kind = "changed", title = "Rain of Fire",
+        spellIDs = { 5740, 6219, 11677, 11678 },
+        summary = "Haste no longer shortens the channel.",
+    },
+    {
+        id = "2026-12-17-druid-pack-chair", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "campAuraFix",
+        class = "DRUID", kind = "changed", title = "Leader of the Pack",
+        talentSpellIDs = { 17007 }, spellIDs = { 17007, 24932 },
+        summary = "This aura no longer stacks with the Camp Chair bonus.",
+    },
+    {
+        id = "2026-12-17-druid-moonkin-chair", date = "2026-12-17", source = dec17,
+        release = "hotfix:2026-12-17", summaryKey = "campAuraFix",
+        class = "DRUID", kind = "changed", title = "Moonkin Aura",
+        talentSpellIDs = { 24858 }, spellIDs = { 24907, 24858 }, displaySpellID = 24907,
+        summary = "This aura no longer stacks with the Camp Chair bonus.",
+    },
     {
         id = "2026-12-16-enrage-criticalFix", date = "2026-12-16", source = december,
         release = "hotfix:2026-12-16", summaryKey = "criticalFix",

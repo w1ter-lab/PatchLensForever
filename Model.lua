@@ -158,7 +158,7 @@ end
 
 local function sameSnapshot(a, b)
     return a.version == b.version and a.build == b.build and a.interface == b.interface
-        and a.locale == b.locale and a.level == b.level and a.spec == b.spec and a.group == b.group
+        and a.locale == b.locale and a.race == b.race and a.level == b.level and a.spec == b.spec and a.group == b.group
         and a.eraReady == b.eraReady and a.legacyReady == b.legacyReady
         and equal(a.spells, b.spells) and equal(a.talents, b.talents)
 end
@@ -492,8 +492,20 @@ local function includes(ids, id)
     return false
 end
 
+function Model.MeetsRequirements(snapshot, fix)
+    if not (fix.requiresRace or fix.requiresTalent) then return true end
+    if not snapshot or (fix.requiresRace and snapshot.race ~= fix.requiresRace) then return false end
+    if fix.requiresTalent then
+        for _, talent in pairs(snapshot.talents or {}) do
+            if talent.spellID == fix.requiresTalent and talent.rank > 0 then return true end
+        end
+        return false
+    end
+    return true
+end
+
 function Model.Match(snapshot, fix)
-    if not snapshot or snapshot.class ~= fix.class then return nil end
+    if not snapshot or snapshot.class ~= fix.class or not Model.MeetsRequirements(snapshot, fix) then return nil end
     if fix.spellIDs then
         for _, spell in pairs(snapshot.spells) do
             if includes(fix.spellIDs, spell.spellID) or includes(fix.spellIDs, spell.baseID) then

@@ -279,9 +279,10 @@ function Capture.Read()
     local level = id(UnitLevel("player"))
     if not name or not class or not level then return nil, "loading" end
     local version, build, _, interface = GetBuildInfo()
+    local race = UnitRace and plain(select(2, UnitRace("player")), "string")
     local snapshot = {
         version = version, build = build, interface = interface, locale = GetLocale(),
-        level = level, class = class, spells = {}, talents = {}, time = GetServerTime(),
+        level = level, class = class, race = race, spells = {}, talents = {}, time = GetServerTime(),
     }
     local state = {}
     snapshot.legacyReady = readLegacy(snapshot, state)

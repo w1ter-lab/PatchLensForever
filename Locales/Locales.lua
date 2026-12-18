@@ -55,6 +55,13 @@ end
 
 function PL.HotfixSummary(fix)
     local text = (fix.summaryKey and PL.Translate(fix.summaryKey)) or PL.Text("englishText", fix.summary)
+    local related = fix.requiresTalent or fix.racialSpellID
+    if related and C_Spell and C_Spell.GetSpellName then
+        local name = C_Spell.GetSpellName(related)
+        if not (issecretvalue and issecretvalue(name)) and name and name ~= "" then
+            text = PL.Text("field", name, text)
+        end
+    end
     return text .. (fix.breakdown or "")
 end
 

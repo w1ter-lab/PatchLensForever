@@ -32,7 +32,8 @@ local function forSpell(spellID, baseID, action)
     local _, class = UnitClass("player")
     local matched = false
     for _, fix in ipairs(PL.hotfixes) do
-        if fix.release == release and fix.class == class then
+        if fix.release == release and fix.class == class
+            and PL.Model.MeetsRequirements(PL.view.snapshot, fix) then
             local talent = fix.definitionIDs and PL.Model.Match(PL.view.snapshot, fix)
             if matchesID(fix.spellIDs, spellID, baseID)
                 or matchesID(fix.talentSpellIDs, spellID, baseID)

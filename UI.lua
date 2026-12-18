@@ -404,11 +404,12 @@ end
 local function hotfixText(fix, match)
     local id = (fix.talentSpellIDs and fix.talentSpellIDs[1]) or (fix.spellIDs and fix.spellIDs[1])
     local matchedID = match and match.spellID
-    local name = spellName(matchedID) or (match and match.name) or spellName(id)
+    local name = spellName(fix.displaySpellID) or spellName(matchedID) or (match and match.name) or spellName(id)
     if not name or name == "" then
         name = fix.titleKey and T(fix.titleKey) or T("englishText", fix.title)
     end
-    local icon = C_Spell and ((matchedID and C_Spell.GetSpellTexture(matchedID))
+    local icon = C_Spell and ((fix.displaySpellID and C_Spell.GetSpellTexture(fix.displaySpellID))
+        or (matchedID and C_Spell.GetSpellTexture(matchedID))
         or (id and C_Spell.GetSpellTexture(id))) or (match and match.icon)
     return name, icon, PL.HotfixSummary(fix)
 end
