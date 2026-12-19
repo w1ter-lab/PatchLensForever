@@ -392,6 +392,7 @@ local function card(data)
 end
 
 local function className(fix)
+    if fix.class == "ALL" then return T("all") end
     local display = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[fix.class]
     return display or fix.class
 end
@@ -426,6 +427,7 @@ local function officialCard(fix, match, showClass, name, icon, summary, favorite
         checkBuild = match and currentTab ~= "build",
         details = function()
             local lines = {}
+            if fix.npcNames then lines[#lines + 1] = T("englishText", fix.npcNames) end
             if fix.before then lines[#lines + 1] = T("field", T("before"), fix.before) end
             if fix.before and fix.after then lines[#lines + 1] = T("field", T("after"), fix.after) end
             lines[#lines + 1] = T("source")

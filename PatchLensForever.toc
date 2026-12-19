@@ -2,7 +2,7 @@
 ## Title: PatchLens Forever
 ## Notes: Your character's update journal for World of Warcraft: Forever.
 ## Notes-ruRU: Журнал изменений твоего персонажа в World of Warcraft: Forever.
-## Version: 1.2.3
+## Version: 1.2.4
 ## SavedVariables: PatchLensForeverDB
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 

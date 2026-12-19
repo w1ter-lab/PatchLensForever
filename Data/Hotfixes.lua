@@ -10,7 +10,9 @@ local forum = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-dece
 -- Keep IDs and order when editing text. Run lua tools/validate-hotfixes.lua.
 local december = "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-16-2026"
 local dec17 = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28"
+local dec18 = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-18-2026/2403040/29"
 PL.releases = {
+    { id = "hotfix:2026-12-18", kind = "bulletin", date = "2026-12-18" },
     { id = "hotfix:2026-12-17", kind = "bulletin", date = "2026-12-17" },
     { id = "hotfix:2026-12-16", kind = "bulletin", date = "2026-12-16" },
     { id = "client:1.60.1/71346", client = "1.60.1/71346", kind = "client", date = "2026-12-09" },
@@ -24,6 +26,41 @@ PL.releases = {
 -- A metric names one exact target, parameter and unit. Only use it with
 -- confirmed absolute values; a relative change such as "+25%" stays separate.
 PL.hotfixes = {
+    {
+        id = "2026-12-18-warrior-iron-will", date = "2026-12-18", source = dec18,
+        release = "hotfix:2026-12-18", summaryKey = "ironWillFix",
+        class = "WARRIOR", kind = "changed", title = "Iron Will",
+        talentSpellIDs = { 12962, 12300 },
+        summary = "The talent now correctly shortens fear and stun effects.",
+    },
+    -- No ID-based evidence for equipment, active camp buffs or quest status.
+    -- Keep these in All Changes only.
+    {
+        id = "2026-12-18-camping", date = "2026-12-18", source = dec18,
+        release = "hotfix:2026-12-18", summaryKey = "campResume",
+        class = "ALL", kind = "changed", title = "Camping buffs", titleKey = "campTitle",
+        summary = "Camping bonuses resume when the similar non-camping effect ends.",
+    },
+    {
+        id = "2026-12-18-ranged-set", date = "2026-12-18", source = dec18,
+        release = "hotfix:2026-12-18", summaryKey = "rangedSetFix",
+        class = "ALL", kind = "changed", title = "Ranged attack power", titleKey = "rangedSetTitle",
+        summary = "Fixed ranged attack power from some set bonuses against specific creature types.",
+    },
+    {
+        id = "2026-12-18-paladin-riding", date = "2026-12-18", source = dec18,
+        release = "hotfix:2026-12-18", summaryKey = "ridingRecovery",
+        class = "PALADIN", kind = "changed", title = "Apprentice Riding", titleKey = "ridingTitle",
+        npcNames = "Danitha Morr / Lord Grayson Shadowbreaker",
+        summary = "Free training if the skill is missing after the level 40 class quest.",
+    },
+    {
+        id = "2026-12-18-warlock-riding", date = "2026-12-18", source = dec18,
+        release = "hotfix:2026-12-18", summaryKey = "ridingRecovery",
+        class = "WARLOCK", kind = "changed", title = "Apprentice Riding", titleKey = "ridingTitle",
+        npcNames = "Zevrost / Ursula Deline",
+        summary = "Free training if the skill is missing after the level 40 class quest.",
+    },
     -- Conditions are additional requirements, never aliases of the affected spell.
     {
         id = "2026-12-17-mage-wrath-gnome", date = "2026-12-17", source = dec17,
@@ -78,7 +115,7 @@ PL.hotfixes = {
         id = "2026-12-15-iron-will-fearStun", date = "2026-12-15", source = december,
         release = "hotfix:2026-12-16", summaryKey = "fearStun",
         class = "WARRIOR", kind = "changed", title = "Iron Will",
-        talentSpellIDs = { 12300 },
+        talentSpellIDs = { 12962, 12300 },
         summary = "Fear and stun duration reduction, now 3 ranks", before = "3/6/9/12/15%", after = "5/10/15%",
     },
     {
