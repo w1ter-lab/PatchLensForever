@@ -82,6 +82,18 @@ for index, fix in ipairs(data.hotfixes) do
     checkKey(label, "summaryKey", fix.summaryKey)
     if fix.titleKey ~= nil then checkKey(label, "titleKey", fix.titleKey) end
     if fix.metric ~= nil then checkMetric(label, fix) end
+    if fix.observation then
+        local link = fix.observation
+        local fields = { castTime=true, minRange=true, maxRange=true, learnLevel=true,
+            description=true, costs=true }
+        if type(link) ~= "table" or not fields[link.field]
+            or not (fix.spellIDs or fix.definitionIDs or fix.talentSpellIDs)
+            or (link.field ~= "description" and link.field ~= "costs" and
+                (type(link.new) ~= "number" or link.new < 0 or
+                (link.old ~= nil and (type(link.old) ~= "number" or link.old < 0)))) then
+            errors[#errors + 1] = label .. ": invalid observation link"
+        end
+    end
     if fix.requiresTalent ~= nil and (type(fix.requiresTalent) ~= "number"
         or fix.requiresTalent <= 0 or fix.requiresTalent % 1 ~= 0) then
         errors[#errors + 1] = label .. ": invalid required talent spell ID"

@@ -7,6 +7,11 @@ local previousLogin, compared, waitingForName
 
 function PL.MarkReleaseVisible()
     local view = PL.view
+    if view.ready and view.observed and #view.observed > 0 and not InCombatLockdown()
+        and PL.UI.IsMineVisible() and character.previewOrigin and not character.previewOrigin.seen then
+        character.previewOrigin.seen = true
+        PL.UI.UpdateUnread()
+    end
     if not view.presented and #view.pendingReleases > 0 and view.ready
         and not InCombatLockdown() and PL.UI.IsMineVisible() then
         Model.RecordPresentation(character, view.pendingReleases)
@@ -17,6 +22,7 @@ end
 
 local function present()
     local view = PL.view
+    PL.Preview.Refresh(view)
     PL.Journal.Update(view)
     PL.Spellbook.Refresh()
     if PL.settings.autoOpen and view.ready and not view.presented and #view.pendingReleases > 0 then
@@ -54,17 +60,13 @@ run = function()
     if status == "loading" or status == "partial" then
         retries = retries + 1
         if retries <= RETRIES then
-            -- Missing tooltip text can lag behind the already usable spell and
-            -- talent IDs. Let the official cards render without those tooltips.
-            if snapshot and snapshot.eraReady and snapshot.legacyReady then
-                PL.view.snapshot, PL.view.ready = snapshot, true
-                present()
-            end
+            -- Wait for the comparison before consuming the build's one auto-open.
+            -- After the bounded retries below, official notes can stand alone.
             schedule(0.7)
             return
         end
     end
-    if snapshot and snapshot.eraReady and status == "partial" then
+    if snapshot and snapshot.eraReady and snapshot.legacyReady and status == "partial" then
         -- Keep the last complete baseline even if a tooltip never loads.
         PL.view.snapshot, PL.view.ready = snapshot, true
         present()
@@ -75,7 +77,7 @@ run = function()
         PL.view.className = UnitClass("player")
         PL.view.snapshot, PL.view.ready = saved, true
         if not compared then
-            PL.view.observed = Model.LoginObservations(character, PL.view.release, previousLogin, saved)
+            PL.Preview.Capture(PL.view, previousLogin, saved)
             previousLogin, compared = nil, true
         end
         present()
@@ -112,7 +114,7 @@ local function init()
     character.readFixes = character.readFixes or {}
     local favoriteSubjects, favoriteAliases = Model.FavoriteSubjects(PL.hotfixes)
     local release = Model.CurrentRelease(version, build, buildDate)
-    previousLogin = character.history[character.latest]
+    previousLogin, compared = character.history[character.latest], false
     local pending, latestNotes, recap = Model.LoginReleases(character, release)
     local releaseOrder = {}
     for index, item in ipairs(#pending > 0 and pending or { latestNotes }) do

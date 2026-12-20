@@ -12,6 +12,10 @@ On first use, PatchLens shows the latest available update. After that, **Since L
 2. Extract it into `World of Warcraft\_forever_\Interface\AddOns`. The `PatchLensForever` folder should contain `PatchLensForever.toc`.
 3. Enable **PatchLens Forever** on the character selection screen. In game, type `/patchlens` or click the spyglass by the minimap.
 
+## Preliminary changes
+
+The **For Me** tab separates client observations from Blizzard notes. A new build can show a preview on the first login with comparable data. The build number is shown on each preliminary card. A question mark by the minimap indicates an unseen preview when there is no unread official count. PatchLens does not download notes. When you install an update with a matching official entry, it replaces the corresponding observation. Other fields remain provisional. A server fix without a visible client change cannot be detected from snapshots.
+
 ## Automatic comparison
 
 Open **For Me** with `/patchlens`. On login, PatchLens compares the first complete reading against the last saved state, even on the same client build. Same-build comparisons require the same level, talents, language, spell IDs and ranks. Expand the neutral observation cards to inspect fields. Gear, auras and wording changes can affect these values. Observations alone never trigger the login window.

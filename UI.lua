@@ -519,23 +519,27 @@ local function observations(view)
         local item = change.item
         if item then
             local name = spellName(item.spellID) or item.name or T("spell")
-            local key = "observed:" .. tostring(item.entryID or item.baseID)
+            local key = "observed:" .. (item.entryID and "talent:" or "spell:") .. tostring(item.entryID or item.baseID)
             local reason = change.reason
             local field = change.fields and change.fields[1]
-            local value
             local summary = field and T(field.key) or T(reason)
             if field and field.key == "castTime" then
                 local before, after = PL.CastDuration(field.old), PL.CastDuration(field.new)
                 if before and after then summary = T("castTransition", before, after) end
-            elseif field and type(field.old) == "number" and type(field.new) == "number"
-                and field.key ~= "spellID" then
-                value = changeValue(field.key, field.old) .. " -> " .. changeValue(field.key, field.new)
+            elseif field and field.key == "description" then
+                summary = T(reason)
+            elseif field then
+                local a, b = changeValue(field.key, field.old), changeValue(field.key, field.new)
+                if a and b and #a + #b < 90 then
+                    summary = summary .. "\n" .. T("field", T("before"), a)
+                        .. "\n" .. T("field", T("after"), b)
+                end
             end
             local icon = (item.spellID and C_Spell and C_Spell.GetSpellTexture(item.spellID)) or item.icon
             cards[#cards + 1] = {
                 kind = "changed", title = name, key = key, icon = icon,
-                summary = summary, value = value,
-                footer = T("characterData"),
+                summary = summary,
+                footer = T("characterData") .. " / " .. view.release.client,
                 details = function() return observationDetails(change) end,
             }
         end
@@ -613,6 +617,7 @@ local function displayMine(view)
     end
     if view.observed and #view.observed > 0 then
         line(T("observed"), nil, false, true)
+        line(T("previewHint"))
         observations(view)
     end
 end
@@ -1009,6 +1014,9 @@ render = function(resetScroll)
     local view = PL.view
     heading:SetText(T(currentTab == "build" and "buildCheck" or "heading"))
     local release = shortDate((view.notes or view.release).date, true) or view.release.build
+    if currentTab == "mine" and view.observed and #view.observed > 0 and not view.recap then
+        release = view.release.client
+    end
     if currentTab == "mine" and view.recap then
         local pending = view.pendingReleases
         if #pending > 1 and pending[#pending].date and pending[1].date then
@@ -1100,8 +1108,10 @@ end
 function UI.UpdateUnread()
     if not mini then return end
     local count = PL.view.unreadCount or 0
-    mini.counter.text:SetText(count > 99 and "99+" or tostring(count))
-    mini.counter:SetShown(count > 0)
+    local origin = PL.view.character.previewOrigin
+    local preview = origin and not origin.seen and PL.view.observed and #PL.view.observed > 0
+    mini.counter.text:SetText(count == 0 and preview and "?" or (count > 99 and "99+" or tostring(count)))
+    mini.counter:SetShown(count > 0 or not not preview)
 end
 
 function UI.UpdateMinimap()
@@ -1151,6 +1161,10 @@ function UI.Initialize()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(T("addon"))
         if (PL.view.unreadCount or 0) > 0 then GameTooltip:AddLine(T("unreadCount", PL.view.unreadCount)) end
+        local previews = PL.view.observed
+        if previews and #previews > 0 then
+            GameTooltip:AddLine(T("field", T("observed"), #previews), unpack(color.gold))
+        end
         GameTooltip:AddLine(T("minimapHint"), unpack(color.muted))
         GameTooltip:Show()
     end)
