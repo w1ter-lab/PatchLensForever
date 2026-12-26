@@ -1,5 +1,9 @@
 local _, PL = ...
 PL.locales.koKR = {
+    impactSummary = "캐릭터에 미치는 영향 (%d)",
+    allClasses = "모든 직업",
+    markList = "목록의 변경 사항을 읽음으로 표시 (%d)",
+    resetFilters = "검색 및 필터 초기화",
     history = "기록",
     patchHistory = "패치 기록",
     unreadCount = "읽지 않음 / %d",

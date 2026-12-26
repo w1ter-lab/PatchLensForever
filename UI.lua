@@ -23,6 +23,7 @@ local color = {
 local tabs, filters = { "mine", "hotfixes", "favorites", "history", "settings" }, { "all", "buff", "nerf", "changed" }
 local Journal = PL.Journal
 local historyRelease, unreadOnly
+local classFilter, classOpen, selectedClass, markList, listedUnread
 local scales = { .75, .9, 1, 1.15, 1.3 }
 local frame, mini, scroll, content, scrollbar, search, filter, heading, metadata
 local tabButtons, rowPool = {}, {}
@@ -302,7 +303,10 @@ local function card(data)
     local tone = colorOf(data.kind)
     local unread = false
     for _, fix in ipairs(data.changes or {}) do
-        if PL.view.character.unread[fix.id] then unread = true; break end
+        if PL.view.character.unread[fix.id] then
+            unread = true
+            listedUnread[#listedUnread + 1] = fix
+        end
     end
     if data.changes then
         row.accent = row.accent or row:CreateTexture(nil, "ARTWORK")
@@ -552,6 +556,7 @@ local function observations(view)
 end
 
 selectTab = function(tab, release)
+    classOpen = false
     currentTab, filterOpen, languagesOpen, expanded, failedJump = tab, false, false, nil, nil
     if currentTab == "build" then
         -- A card outside the current journal can open its own historical release.
@@ -574,7 +579,7 @@ local function overview(view)
     hideSources(row)
     row.overview = row.overview or {}
     local count = view.unreadCount or 0
-    local width = (scrollWidth - 6) / 2
+    local width = count > 0 and (scrollWidth - 6) / 2 or scrollWidth
     local function action(index, caption, handler, active)
         local control = row.overview[index] or button(row, function(self) self.callback() end)
         row.overview[index] = control
@@ -586,8 +591,20 @@ local function overview(view)
         control:Show()
     end
     action(1, T("buildCheck"), function() selectTab("build") end, true)
-    action(2, count > 0 and T("unreadCount", count) or T("patchHistory"), function() openHistory(count > 0) end)
+    if count > 0 then
+        action(2, T("unreadCount", count), function() openHistory(true) end)
+    end
     endRow(row, 35, color.slate)
+end
+
+local function resetFilters()
+    currentFilter, currentQuery, selectedClass, classOpen, filterOpen = "all", "", nil, false, false
+    search:SetText("")
+    selectTab("hotfixes")
+end
+
+local function browseChanges()
+    line(T("hotfixes"), resetFilters, true)
 end
 
 local function displayMine(view)
@@ -595,6 +612,14 @@ local function displayMine(view)
     overview(view)
     if view.recap then line(T("sinceLastLogin"), nil, false, true) end
     local entries = Model.RecapEntries(view.snapshot, view.releaseOrder, view.favoriteSubjects)
+    if #entries > 0 then
+        local counts = Journal.Impact(entries)
+        local parts = {}
+        for _, kind in ipairs({ "buff", "nerf", "changed" }) do
+            parts[#parts + 1] = T("field", T(kind), tostring(counts[kind]))
+        end
+        line(T("impactSummary", #entries) .. "\n" .. table.concat(parts, "  /  "), nil, false, true)
+    end
     for index, entry in ipairs(entries) do
         entry.order = index
         entry.priority = Journal.Priority(view, entry.match, entry.fix)
@@ -613,7 +638,7 @@ local function displayMine(view)
     end
     if #entries == 0 and not (view.observed and #view.observed > 0) then
         line(T("noRelevant"))
-        line(T("hotfixes"), function() selectTab("hotfixes") end, true)
+        browseChanges()
     end
     if view.observed and #view.observed > 0 then
         line(T("observed"), nil, false, true)
@@ -667,7 +692,10 @@ local function displayHistory(view)
             end
         end
     end
-    if not found then line(T(unreadOnly and "noUnread" or "noRelevant")) end
+    if not found then
+        line(T(unreadOnly and "noUnread" or "noRelevant"))
+        browseChanges()
+    end
 end
 
 local goalLabels = { leveling = "buildLeveling", dungeons = "buildDungeons", raids = "buildRaids", pvp = "buildPVP" }
@@ -844,6 +872,7 @@ local function displayBuild(view)
 end
 
 local function matches(fix, name, summary)
+    if selectedClass and selectedClass ~= fix.class and fix.class ~= "ALL" then return false end
     if currentFilter ~= "all" and currentFilter ~= fix.kind then return false end
     if currentQuery == "" then return true end
     local needle = PL.Fold(currentQuery)
@@ -852,6 +881,25 @@ local function matches(fix, name, summary)
 end
 
 local function displayAll(view)
+    if classOpen then
+        local classes, seen = {}, {}
+        for _, fix in ipairs(PL.hotfixes) do
+            if fix.class ~= "ALL" and not seen[fix.class] then
+                seen[fix.class] = true
+                classes[#classes + 1] = fix
+            end
+        end
+        table.sort(classes, function(a, b) return className(a) < className(b) end)
+        local function choose(token)
+            selectedClass, classOpen, expanded = token, false, nil
+            render(true)
+        end
+        line(T("all"), function() choose(nil) end, not selectedClass)
+        for _, item in ipairs(classes) do
+            local token = item.class
+            line(className(item), function() choose(token) end, selectedClass == token)
+        end
+    end
     if filterOpen then
         for _, name in ipairs(filters) do
             local kind = name
@@ -883,7 +931,10 @@ local function displayAll(view)
             end
         end
     end
-    if total == 0 then line(T("noResults")) end
+    if total == 0 then
+        line(T("noResults"))
+        line(T("resetFilters"), resetFilters, true)
+    end
 end
 
 local function favoriteReference(title, hint, subject)
@@ -940,7 +991,7 @@ local function displayFavorites(view)
     end
     if not found then
         line(T("favoritesEmpty"))
-        line(T("hotfixes"), function() selectTab("hotfixes") end, true)
+        browseChanges()
     end
 end
 
@@ -1011,6 +1062,7 @@ render = function(resetScroll)
     if not frame or not frame:IsShown() then return end
     local offset = resetScroll and 0 or scroll:GetVerticalScroll()
     rowsUsed, cursor = 0, 0
+    listedUnread = {}
     local view = PL.view
     heading:SetText(T(currentTab == "build" and "buildCheck" or "heading"))
     local release = shortDate((view.notes or view.release).date, true) or view.release.build
@@ -1035,17 +1087,25 @@ render = function(resetScroll)
     if view.className then meta[#meta + 1] = view.className end
     if release then meta[#meta + 1] = release end
     metadata:SetText(visibleText(table.concat(meta, " / ")))
+    local counts = Journal.TabCounts(view)
     for index, key in ipairs(tabs) do
         local active = key == currentTab or (key == "mine" and currentTab == "build")
         buttonText(tabButtons[index], T(key), active)
+        local badge = tabButtons[index].counter
+        local count = counts[key] or 0
+        badge.text:SetText(count > 99 and "99+" or tostring(count))
+        badge:SetShown(count > 0)
     end
     local all = currentTab == "hotfixes"
     search:SetShown(all)
     filter:SetShown(all)
+    classFilter:SetShown(all)
+    buttonText(classFilter, selectedClass and className({ class = selectedClass }) or T("allClasses"),
+        selectedClass or classOpen)
     search.hint:SetText(T("search"))
     search.hint:SetShown(currentQuery == "" and not search:HasFocus())
     buttonText(filter, T("field", T("filter"), T(currentFilter)), filterOpen)
-    local top = all and 144 or 106
+    local top = all and 178 or 106
     scroll:SetPoint("TOPLEFT", 13, -top)
 
     if currentTab == "mine" then displayMine(view)
@@ -1063,7 +1123,12 @@ render = function(resetScroll)
     end
     local contentHeight = math.max(1, cursor - 6)
     content:SetSize(scrollWidth, contentHeight)
-    frame:SetHeight(math.min(maxHeight, top + contentHeight + 13))
+    local mark = #listedUnread > 0 and not filterOpen and not classOpen and currentTab ~= "build"
+    markList:SetShown(mark)
+    if mark then buttonText(markList, T("markList", #listedUnread), true) end
+    local bottom = mark and 49 or 13
+    scroll:SetPoint("BOTTOMRIGHT", -26, bottom)
+    frame:SetHeight(math.min(maxHeight, top + contentHeight + bottom))
     updateScroll(offset)
     if currentTab == "mine" then PL.MarkReleaseVisible() end
 end
@@ -1093,8 +1158,9 @@ function UI.Resize()
         tab:ClearAllPoints()
         tab:SetPoint("TOPLEFT", 13 + (index - 1) * (tabWidth + 6), -65)
     end
-    search:SetWidth(width - 180)
-    filter:SetWidth(148)
+    search:SetWidth(width - 26)
+    filter:SetWidth((width - 32) / 2)
+    classFilter:SetWidth((width - 32) / 2)
     render()
 end
 
@@ -1227,6 +1293,14 @@ local function createWindow()
         underline:SetPoint("BOTTOMRIGHT", -1, 0)
         underline:SetHeight(2)
         tabButtons[index].underline = underline
+        local badge = CreateFrame("Frame", nil, tabButtons[index])
+        badge:SetSize(28, 16)
+        badge:SetPoint("TOPRIGHT", 1, 10)
+        panel(badge, color.header, color.bronze)
+        badge.text = label(badge, "GameFontHighlightSmall", color.gold)
+        badge.text:SetAllPoints()
+        badge.text:SetJustifyH("CENTER")
+        tabButtons[index].counter = badge
     end
     search = CreateFrame("EditBox", nil, frame)
     search:SetPoint("TOPLEFT", 13, -105)
@@ -1248,9 +1322,20 @@ local function createWindow()
         currentQuery = self:GetText():match("^%s*(.-)%s*$")
         render(true)
     end)
-    filter = button(frame, function() filterOpen = not filterOpen; render(true) end)
-    filter:SetPoint("TOPRIGHT", -13, -105)
+    filter = button(frame, function() filterOpen, classOpen = not filterOpen, false; render(true) end)
+    filter:SetPoint("TOPRIGHT", -13, -139)
     filter:SetHeight(28)
+    classFilter = button(frame, function() classOpen, filterOpen = not classOpen, false; render(true) end)
+    classFilter:SetPoint("TOPLEFT", 13, -139)
+    classFilter:SetHeight(28)
+    markList = button(frame, function()
+        Journal.Read(PL.view, listedUnread)
+        expanded = nil
+        render()
+    end)
+    markList:SetPoint("BOTTOMLEFT", 13, 13)
+    markList:SetPoint("BOTTOMRIGHT", -13, 13)
+    markList:SetHeight(30)
 
     scroll = CreateFrame("ScrollFrame", nil, frame)
     scroll:SetPoint("TOPLEFT", 13, -106)

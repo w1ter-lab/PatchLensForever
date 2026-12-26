@@ -1,5 +1,9 @@
 local _, PL = ...
 PL.locales.deDE = {
+    impactSummary = "Auswirkungen auf deinen Charakter (%d)",
+    allClasses = "Alle Klassen",
+    markList = "Liste als gelesen markieren (%d)",
+    resetFilters = "Suche und Filter zurücksetzen",
     history = "Verlauf",
     patchHistory = "Patchverlauf",
     unreadCount = "Ungelesen / %d",

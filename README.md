@@ -1,5 +1,7 @@
 # PatchLens Forever
 
+**For Me** counts cards by type. A combined sequence counts once under Changes. Tab badges count individual unread notes for this character before filtering. The list button marks all listed notes, including those below the scroll area, while preserving filtered-out notes and collapsed history groups. Class filters include general notes.
+
 [Читать на русском](README-RU.md)
 
 A WoW Forever addon that shows which Blizzard hotfixes affect your character's spells and talents.

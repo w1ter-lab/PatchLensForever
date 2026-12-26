@@ -1,5 +1,9 @@
 local _, PL = ...
 PL.locales.ruRU = {
+    impactSummary = "Влияние на персонажа (%d)",
+    allClasses = "Все классы",
+    markList = "Отметить записи в списке как прочитанные (%d)",
+    resetFilters = "Сбросить поиск и фильтры",
     history = "История",
     patchHistory = "История патчей",
     unreadCount = "Непрочитано / %d",

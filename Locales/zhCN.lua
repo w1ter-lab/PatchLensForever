@@ -1,5 +1,9 @@
 local _, PL = ...
 PL.locales.zhCN = {
+    impactSummary = "对角色的影响（%d）",
+    allClasses = "所有职业",
+    markList = "将列表中的改动标为已读（%d）",
+    resetFilters = "清空搜索并重置筛选",
     history = "历史",
     patchHistory = "补丁历史",
     unreadCount = "未读 / %d",

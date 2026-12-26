@@ -154,6 +154,32 @@ function Journal.Read(view, changes)
     Journal.Refresh(view)
 end
 
+function Journal.TabCounts(view)
+    local counts = { mine = 0, favorites = 0, history = 0, hotfixes = 0 }
+    for _, fix in ipairs(PL.hotfixes) do
+        if view.character.unread[fix.id] then
+            counts.history = counts.history + 1
+            counts.hotfixes = counts.hotfixes + 1
+            if view.releaseOrder[fix.release] and PL.Model.Applies(view.snapshot, fix) then
+                counts.mine = counts.mine + 1
+            end
+            if PL.Model.IsFavorite(view.favorites, view.favoriteSubjects[fix]) then
+                counts.favorites = counts.favorites + 1
+            end
+        end
+    end
+    return counts
+end
+
+function Journal.Impact(entries)
+    local counts = { buff = 0, nerf = 0, changed = 0 }
+    for _, entry in ipairs(entries) do
+        local kind = entry.history and "changed" or entry.fix.kind
+        counts[kind] = counts[kind] + 1
+    end
+    return counts
+end
+
 function Journal.Priority(view, match, fix)
     if not match then return end
     if match.entryID then return 1, "impactTalent" end
